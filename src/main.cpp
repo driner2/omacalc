@@ -13,6 +13,7 @@
 
 #include "backend.h"
 #include "chemistry.h"
+#include "graphtheory.h"
 #include "graphview.h"
 #include "mathtools.h"
 #include "programmer.h"
@@ -74,6 +75,7 @@ int main(int argc, char *argv[]) {
     UnitConverter unitConverter(&app);
     Sciences sciences(&app);
     Chemistry chemistry(&app);
+    GraphLab graphLab(&app);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -91,6 +93,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
     engine.rootContext()->setContextProperty(QStringLiteral("sciences"), &sciences);
     engine.rootContext()->setContextProperty(QStringLiteral("chemistry"), &chemistry);
+    engine.rootContext()->setContextProperty(QStringLiteral("graphLab"), &graphLab);
     qmlRegisterType<GraphView>("Omacalc", 1, 0, "GraphView");
     qmlRegisterType<SceneView>("Omacalc", 1, 0, "SceneView");
 

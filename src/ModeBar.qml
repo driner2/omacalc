@@ -145,7 +145,7 @@ Item {
                             id: hint
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Ctrl+" + ((index + 1) % 10)
+                            text: index < 10 ? "Ctrl+" + ((index + 1) % 10) : ""
                             color: bar.mixColors(bar.pageColor, bar.inkColor, 0.5)
                             font.family: "iA Writer Mono S"
                             font.pixelSize: bar.fontPixelSize

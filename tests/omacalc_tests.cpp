@@ -17,6 +17,7 @@
 #include "backend.h"
 #include "chemistry.h"
 #include "expression.h"
+#include "graphtheory.h"
 #include "mathtools.h"
 #include "programmer.h"
 #include "sceneview.h"
@@ -1257,6 +1258,85 @@ private slots:
         QVERIFY(qAbs(grams(0, "leftText") - (4 - runs * 2 * 2 * 1.008)) < 1e-5);
         QVERIFY(!chemistry.reacting("H2 + O2 = H2O", {}).value("ok").toBool());
         QVERIFY(!chemistry.reacting("H2 + O2 = H2O", {{"0", "-1"}}).value("ok").toBool());
+    }
+
+    // The textbook example graph: A–F with the weights from Dijkstra's
+    // article.
+    static QVariantList classicGraph() {
+        const int pairs[][3] = {{0, 1, 7}, {0, 2, 9}, {0, 5, 14}, {1, 2, 10}, {1, 3, 15},
+                                {2, 3, 11}, {2, 5, 2}, {3, 4, 6}, {4, 5, 9}};
+        QVariantList edges;
+        for (const auto &p : pairs)
+            edges << QVariantMap{{"a", p[0]}, {"b", p[1]}, {"w", p[2]}};
+        return edges;
+    }
+
+    void runsGraphAlgorithms() {
+        GraphLab lab;
+        QCOMPARE(GraphLab::nodeName(0), QStringLiteral("A"));
+        QCOMPARE(GraphLab::nodeName(27), QStringLiteral("B1"));
+        QCOMPARE(lab.algorithms().size(), 10);
+        const QVariantList g = classicGraph();
+
+        const QVariantMap dijkstra = lab.run("dijkstra", 6, g, false, 0, 4);
+        QVERIFY(dijkstra.value("ok").toBool());
+        QCOMPARE(dijkstra.value("total").toDouble(), 20.0);
+        QCOMPARE(dijkstra.value("path").toList(), QVariantList({0, 2, 5, 4}));
+        QVERIFY(dijkstra.value("steps").toList().size() >= 4);
+
+        const QVariantMap bellman = lab.run("bellman", 6, g, false, 0, 4);
+        QCOMPARE(bellman.value("total").toDouble(), 20.0);
+
+        QCOMPARE(lab.run("kruskal", 6, g, false).value("total").toDouble(), 33.0);
+        QCOMPARE(lab.run("prim", 6, g, false, 0).value("total").toDouble(), 33.0);
+        QCOMPARE(lab.run("kruskal", 6, g, false).value("edges").toList().size(), 5);
+
+        const QVariantMap bfs = lab.run("bfs", 6, g, false, 0, 3);
+        QCOMPARE(bfs.value("summary").toString().section('\n', 0, 0), QStringLiteral("Order: A, B, C, F, D, E"));
+        QCOMPARE(bfs.value("path").toList(), QVariantList({0, 1, 3}));
+        QCOMPARE(lab.run("dfs", 6, g, false, 0).value("summary").toString(), QStringLiteral("Order: A, B, C, D, E, F"));
+
+        // Tasks: A before B and C, both before D.
+        const QVariantList tasks{QVariantMap{{"a", 0}, {"b", 1}}, QVariantMap{{"a", 0}, {"b", 2}},
+                                 QVariantMap{{"a", 1}, {"b", 3}}, QVariantMap{{"a", 2}, {"b", 3}}};
+        QCOMPARE(lab.run("topological", 4, tasks, true).value("path").toList(), QVariantList({0, 1, 2, 3}));
+        QVERIFY(!lab.run("topological", 4, tasks, false).value("ok").toBool());
+        QVariantList loop = tasks;
+        loop << QVariantMap{{"a", 3}, {"b", 0}};
+        QVERIFY(lab.run("topological", 4, loop, true).value("summary").toString().contains("cycle"));
+        QVERIFY(lab.run("cycle", 4, loop, true).value("summary").toString().startsWith("Cycle: A → B → D → A"));
+        QVERIFY(lab.run("cycle", 4, tasks, true).value("summary").toString().startsWith("No cycle"));
+        // The same edges undirected do close a cycle: A–B–D–C–A.
+        QVERIFY(lab.run("cycle", 4, tasks, false).value("summary").toString().startsWith("Cycle"));
+
+        // Two separate pieces, and a directed loop that is one strong component.
+        const QVariantList pieces{QVariantMap{{"a", 0}, {"b", 1}}, QVariantMap{{"a", 2}, {"b", 3}}};
+        QCOMPARE(lab.run("components", 4, pieces, false).value("summary").toString(), QStringLiteral("2 connected components"));
+        QCOMPARE(lab.run("components", 4, loop, true).value("summary").toString(),
+                 QStringLiteral("1 strongly connected components"));
+
+        // A triangle needs three colours; a square only two.
+        const QVariantList triangle{QVariantMap{{"a", 0}, {"b", 1}}, QVariantMap{{"a", 1}, {"b", 2}},
+                                    QVariantMap{{"a", 2}, {"b", 0}}};
+        QCOMPARE(lab.run("coloring", 3, triangle, false).value("summary").toString(), QStringLiteral("3 colours used"));
+        const QVariantList square{QVariantMap{{"a", 0}, {"b", 1}}, QVariantMap{{"a", 1}, {"b", 2}},
+                                  QVariantMap{{"a", 2}, {"b", 3}}, QVariantMap{{"a", 3}, {"b", 0}}};
+        QCOMPARE(lab.run("coloring", 4, square, false).value("summary").toString(), QStringLiteral("2 colours used"));
+
+        // Negative weights: Dijkstra refuses, Bellman–Ford copes and
+        // catches a negative cycle.
+        const QVariantList negative{QVariantMap{{"a", 0}, {"b", 1}, {"w", 4}}, QVariantMap{{"a", 0}, {"b", 2}, {"w", 5}},
+                                    QVariantMap{{"a", 2}, {"b", 1}, {"w", -3}}};
+        QVERIFY(!lab.run("dijkstra", 3, negative, true, 0, 1).value("ok").toBool());
+        QCOMPARE(lab.run("bellman", 3, negative, true, 0, 1).value("total").toDouble(), 2.0);
+        QVariantList trap = negative;
+        trap << QVariantMap{{"a", 1}, {"b", 2}, {"w", 1}};
+        QVERIFY(lab.run("bellman", 3, trap, true, 0, 1).value("summary").toString().contains("negative cycle"));
+
+        // Unreachable, empty, and an edge to a node that isn't there.
+        QVERIFY(lab.run("dijkstra", 4, pieces, false, 0, 3).value("summary").toString().contains("can't be reached"));
+        QVERIFY(!lab.run("bfs", 0, {}, false).value("ok").toBool());
+        QVERIFY(lab.run("bfs", 2, {QVariantMap{{"a", 0}, {"b", 9}}}, false).value("ok").toBool());
     }
 
     // Molecules come out in the shapes chemistry predicts.

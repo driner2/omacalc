@@ -40,7 +40,7 @@ Everything works from the keyboard too:
 ## Modes
 
 The tabs along the top switch modes, as do `Ctrl+1` to `Ctrl+9`, `Ctrl+0`
-and `Ctrl+Tab`. When the window is too narrow for every tab, they fold into
+(Chemistry) and `Ctrl+Tab`. When the window is too narrow for every tab, they fold into
 one menu button. The window widens for the plotting and 3D modes.
 
 - **Standard** — the keypad calculator described above.
@@ -105,6 +105,16 @@ one menu button. The window widens for the plotting and 3D modes.
   - *Periodic table*: all 118 elements by kind; one picked shows its mass,
     place, electron configuration (`[Ar] 3d⁶ 4s²`, with exceptions such
     as copper's `[Ar] 3d¹⁰ 4s¹`) and a moving Bohr model.
+
+- **Graphs** — draw a graph of nodes and edges: click to add a node, drag
+  to move it, connect two with *Connect*, double-click a weight to change
+  it, and remove with *Delete*; edges can be directed and weighted. Then run
+  breadth- or depth-first search, shortest paths (Dijkstra, Bellman–Ford,
+  which also finds negative cycles), minimum spanning trees (Prim,
+  Kruskal), topological sort, connected (or strongly connected) components,
+  graph colouring or cycle finding, and play it back step by step — each
+  step says what the algorithm does and colours the nodes and edges it
+  touches. Examples to start from include a map of cities and a task plan.
 
 In Geometry, Physics and Chemistry's formulas:
 

@@ -54,9 +54,9 @@ ApplicationWindow {
 
     // Which face is showing: 0 Standard, 1 Scientific, 2 Graphing,
     // 3 Integral, 4 Solver, 5 Units, 6 Programmer, 7 Geometry, 8 Physics,
-    // 9 Chemistry.
+    // 9 Chemistry, 10 Graphs.
     property int mode: 0
-    readonly property int modeCount: 10
+    readonly property int modeCount: 11
     function isWide(face) { return (face >= 2 && face <= 4) || face >= 7; }
     // Each face's comfortable size, as a multiple of the Standard keypad's:
     // the plots want room beside their inputs, and the busier keypads want
@@ -109,7 +109,8 @@ ApplicationWindow {
             else if (mode === 6) programmerPage.focusEntry();
             else if (mode === 7) geometryPage.focusEntry();
             else if (mode === 8) physicsPage.focusEntry();
-            else chemistryPage.focusEntry();
+            else if (mode === 9) chemistryPage.focusEntry();
+            else graphsPage.focusEntry();
         });
     }
 
@@ -220,7 +221,7 @@ ApplicationWindow {
         current: win.mode
         labels: [qsTr("Standard"), qsTr("Scientific"), qsTr("Graphing"), qsTr("Integral"),
                  qsTr("Solver"), qsTr("Units"), qsTr("Programmer"), qsTr("Geometry"),
-                 qsTr("Physics"), qsTr("Chemistry")]
+                 qsTr("Physics"), qsTr("Chemistry"), qsTr("Graphs")]
         pageColor: win.pageColor
         inkColor: win.inkColor
         accentColor: backend.themeAccent
@@ -352,6 +353,21 @@ ApplicationWindow {
         id: chemistryPage
         objectName: "chemistryPage"
         visible: win.mode === 9
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        uiScale: win.pageScale
+    }
+
+    GraphsPage {
+        id: graphsPage
+        objectName: "graphsPage"
+        visible: win.mode === 10
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
