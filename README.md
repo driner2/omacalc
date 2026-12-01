@@ -81,22 +81,44 @@ one menu button. The window widens for the plotting and 3D modes.
   Pythagorean theorem and the distance between two points in space. Type the
   dimensions to read area, perimeter, volume, surface area, diagonals and
   angles, each drawn in 3D.
-- **Physics** — 66 formulas in motion, forces, energy and momentum,
-  rotation, fluids, optics, materials, electricity, magnetism,
-  electromagnetic induction, and relativity, light and sound: from
-  `F = m·a` and Ohm's law to Bernoulli, Faraday's law and length
-  contraction. Each one solves for whichever quantity is marked ◉, from the
-  others, in SI units with angles in degrees, and shows a 3D scene, many of
-  them moving: a pendulum swinging, electrons running round a circuit, a
-  magnet sliding into a coil, a generator's loop turning.
-- **Chemistry** — the molar mass and composition of a formula (`H2SO4`,
-  `Ca(OH)2`, `CuSO4·5H2O`, `SO4^2-`), reactions balanced with the smallest
-  whole coefficients (`Fe + O2 = Fe2O3` gives `4Fe + 3O₂ → 2Fe₂O₃`, with
-  charges kept in balance too), and the grams and moles of everything that
-  reacts with a given mass of one substance. Each substance is shown as a
-  3D ball-and-stick molecule shaped as VSEPR predicts: about seventy common
-  ones are drawn from their known structure, the rest from a guess at the
-  bonds.
+- **Physics** — 81 formulas in motion, forces, energy and momentum,
+  rotation and oscillation, fluids, optics, materials, electricity,
+  magnetism, electromagnetic induction, heat and thermodynamics, waves and
+  sound, nuclear physics, and relativity, light and sound: from `F = m·a`
+  and Ohm's law to Bernoulli, Faraday's law, the Doppler effect and
+  radioactive decay. Each one solves for whichever quantity is marked ◉,
+  from the others, and shows a 3D scene, many of them moving: a pendulum
+  swinging, electrons running round a circuit with resistors in the real
+  colour code, a magnet sliding into a coil, gas molecules under a piston.
+- **Chemistry** — three sections:
+  - *Reactions*: the molar mass and composition of a formula (`H2SO4`,
+    `Ca(OH)2`, `CuSO4·5H2O`, `SO4^2-`), reactions balanced with the smallest
+    whole coefficients (`Fe + O2 = Fe2O3` gives `4Fe + 3O₂ → 2Fe₂O₃`, with
+    charges kept in balance too), and, given the grams of one or more
+    reactants, which runs out first, how much of each product forms and
+    what is left over. Each substance is a 3D ball-and-stick molecule
+    shaped as VSEPR predicts: about seventy common ones from their known
+    structure, the rest from a guess at the bonds.
+  - *Solutions*: moles from mass, molar concentration, dilution, mass
+    percentage, pH and pOH, and gas volume, worked like the Physics
+    formulas. A molar mass can be typed as a formula: `NaCl`.
+  - *Periodic table*: all 118 elements by kind; one picked shows its mass,
+    place, electron configuration (`[Ar] 3d⁶ 4s²`, with exceptions such
+    as copper's `[Ar] 3d¹⁰ 4s¹`) and a moving Bohr model.
+
+In Geometry, Physics and Chemistry's formulas:
+
+- **Show steps** gives the working, as a textbook would: the formula
+  rearranged for the unknown, `a = (F₁ − F₂) / m`, the numbers put in, and
+  the answer; a shape shows each measure as `V = π·r²·h = π·1.5²·4 = 28.27`.
+  A formula with the unknown in two places, as `s = v₀t + ½at²` for t, says
+  it was solved numerically.
+- Each value has a **unit** beside it (km/h, g, mA, kΩ, bar…), converted to
+  SI for the working and back for the answer.
+- **Graph** plots the answer against any other quantity in the formula, the
+  rest held where they are, with the current point marked.
+- **Constants** puts g, c, G, e, Nₐ, k_B, R, ε₀, μ₀ and others into the field
+  typed in last.
 
 In Geometry and Physics, `‹` and `›` (or `Alt+↑` and `Alt+↓`) step through
 the calculators, and the name between them (or `Ctrl+F`) opens a list to

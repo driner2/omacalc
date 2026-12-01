@@ -32,7 +32,25 @@ public:
     // The amounts that react when the given mass in grams of species index
     // takes part: {ok, error, rows: [{formula, molesText, massText}]}.
     Q_INVOKABLE QVariantMap amounts(const QString &reaction, int index, const QString &grams) const;
+    // How much of everything reacts when the masses (grams, by species
+    // index as text) of one or more reactants are given: the one that runs
+    // out first limits the rest. {ok, error, errors, limiting, rows:
+    // [{formula, side, molesText, massText, limiting, leftText}]}, with
+    // leftText the grams of an excess reactant left over.
+    Q_INVOKABLE QVariantMap reacting(const QString &reaction, const QVariantMap &grams) const;
     Q_INVOKABLE void copyText(const QString &text) const;
+
+    // The periodic table: [{z, symbol, name, mass, row, column, color,
+    // category}], row 0–6 for the periods and 8–9 for the f-block.
+    Q_INVOKABLE QVariantList elements() const;
+    // One element in detail, with a Bohr model as its scene: {ok, z,
+    // symbol, name, mass, massText, period, group, block, category, color,
+    // configuration, shells, valence, radius, scene}.
+    Q_INVOKABLE QVariantMap element(int z, double phase = 0) const;
+    // Only the moving Bohr model, cheap enough for every frame.
+    Q_INVOKABLE QVariantList atom(int z, double phase) const;
+    // The molar mass of a formula, for fields that take one.
+    static double molarMassOf(const QString &formula, bool *ok);
 
     // Element symbol to count, with the charge under the key "+".
     using Counts = QMap<QString, int>;

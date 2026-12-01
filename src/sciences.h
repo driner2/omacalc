@@ -29,12 +29,31 @@ public:
     // expression). For an equation, unknown names the quantity to solve
     // for. Returns {ok, error, errors: {id: message}, value, text, plain,
     // numbers: {id: value}, outputs: [{symbol, name, unit, text, plain}]}.
+    // units maps a quantity's id to the unit it is typed in (from
+    // unitChoices); the answer comes back in its quantity's chosen unit as
+    // "unit". "steps" is the working: [{label, text}], and each output
+    // carries its own as "working".
     Q_INVOKABLE QVariantMap solve(const QString &id, const QVariantMap &texts,
-                                  const QString &unknown = QString()) const;
+                                  const QString &unknown = QString(), const QVariantMap &units = {}) const;
+    // The units a quantity in this SI unit can be typed in, the SI one
+    // first; empty when there is no choice.
+    Q_INVOKABLE QVariantList unitChoices(const QString &unit) const;
+    static double unitFactor(const QString &unit, const QString &choice);
+    // An SI value as typed in another unit: 25 (m/s) in km/h is "90".
+    Q_INVOKABLE QString inUnit(double value, const QString &unit, const QString &choice) const;
     // The 3D scene for the given quantities (id → number). phase runs from
     // 0 to 1 and back to 0 for the animated scenes.
     Q_INVOKABLE QVariantList scene(const QString &id, const QVariantMap &numbers,
                                    double phase = 0, const QString &accent = QString()) const;
+    // How the answer changes with one other quantity, the rest held at
+    // their values (id → number, in SI): {ok, error, function (of x, for
+    // GraphView), from, to, x, y (the point now), xName, yName}. For a
+    // shape, its first measure is plotted.
+    Q_INVOKABLE QVariantMap graph(const QString &id, const QVariantMap &numbers, const QString &unknown,
+                                  const QString &along) const;
+    // Physical constants to put into a field: [{symbol, name, value (to
+    // type), text (to read), unit}].
+    Q_INVOKABLE QVariantList constants() const;
     Q_INVOKABLE void copyText(const QString &text) const;
 
     // A number for reading: 1 234.5678, or 6.674 × 10⁻¹¹ when it is very

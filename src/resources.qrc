@@ -14,6 +14,7 @@
         <file alias="SceneCanvas.qml">SceneCanvas.qml</file>
         <file alias="FormulaPage.qml">FormulaPage.qml</file>
         <file alias="ChemistryPage.qml">ChemistryPage.qml</file>
+        <file alias="PeriodicTable.qml">PeriodicTable.qml</file>
         <file alias="i18n/ar.json">i18n/ar.json</file>
         <file alias="i18n/bg.json">i18n/bg.json</file>
         <file alias="i18n/bn.json">i18n/bn.json</file>

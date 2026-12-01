@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
 
 #define N(text) QT_TRANSLATE_NOOP("Chemistry", text)
@@ -25,7 +26,7 @@ struct Element {
 
 // Standard atomic weights (IUPAC, abridged); the mass number of the most
 // stable isotope for elements without one.
-const Element elements[] = {
+const Element elementTable[] = {
     {"H", 1.008}, {"He", 4.0026}, {"Li", 6.94}, {"Be", 9.0122}, {"B", 10.81}, {"C", 12.011},
     {"N", 14.007}, {"O", 15.999}, {"F", 18.998}, {"Ne", 20.180}, {"Na", 22.990}, {"Mg", 24.305},
     {"Al", 26.982}, {"Si", 28.085}, {"P", 30.974}, {"S", 32.06}, {"Cl", 35.45}, {"Ar", 39.948},
@@ -53,7 +54,7 @@ int atomicNumber(const QString &symbol) {
     static const QHash<QString, int> numbers = [] {
         QHash<QString, int> map;
         int z = 1;
-        for (const Element &element : elements)
+        for (const Element &element : elementTable)
             map.insert(QString::fromLatin1(element.symbol), z++);
         return map;
     }();
@@ -62,7 +63,7 @@ int atomicNumber(const QString &symbol) {
 
 double atomicMass(const QString &symbol) {
     const int z = atomicNumber(symbol);
-    return z > 0 ? elements[z - 1].mass : 0;
+    return z > 0 ? elementTable[z - 1].mass : 0;
 }
 
 // Outer-shell electrons of a main-group element; -1 for the transition
@@ -907,6 +908,253 @@ QVariantList moleculeScene(const Molecule &molecule) {
     return items;
 }
 
+
+// ---- The periodic table ----
+
+const char *const elementNames[118] = {
+    N("Hydrogen"), N("Helium"), N("Lithium"), N("Beryllium"), N("Boron"), N("Carbon"),
+    N("Nitrogen"), N("Oxygen"), N("Fluorine"), N("Neon"), N("Sodium"), N("Magnesium"),
+    N("Aluminium"), N("Silicon"), N("Phosphorus"), N("Sulfur"), N("Chlorine"), N("Argon"),
+    N("Potassium"), N("Calcium"), N("Scandium"), N("Titanium"), N("Vanadium"), N("Chromium"),
+    N("Manganese"), N("Iron"), N("Cobalt"), N("Nickel"), N("Copper"), N("Zinc"),
+    N("Gallium"), N("Germanium"), N("Arsenic"), N("Selenium"), N("Bromine"), N("Krypton"),
+    N("Rubidium"), N("Strontium"), N("Yttrium"), N("Zirconium"), N("Niobium"), N("Molybdenum"),
+    N("Technetium"), N("Ruthenium"), N("Rhodium"), N("Palladium"), N("Silver"), N("Cadmium"),
+    N("Indium"), N("Tin"), N("Antimony"), N("Tellurium"), N("Iodine"), N("Xenon"),
+    N("Caesium"), N("Barium"), N("Lanthanum"), N("Cerium"), N("Praseodymium"), N("Neodymium"),
+    N("Promethium"), N("Samarium"), N("Europium"), N("Gadolinium"), N("Terbium"), N("Dysprosium"),
+    N("Holmium"), N("Erbium"), N("Thulium"), N("Ytterbium"), N("Lutetium"), N("Hafnium"),
+    N("Tantalum"), N("Tungsten"), N("Rhenium"), N("Osmium"), N("Iridium"), N("Platinum"),
+    N("Gold"), N("Mercury"), N("Thallium"), N("Lead"), N("Bismuth"), N("Polonium"),
+    N("Astatine"), N("Radon"), N("Francium"), N("Radium"), N("Actinium"), N("Thorium"),
+    N("Protactinium"), N("Uranium"), N("Neptunium"), N("Plutonium"), N("Americium"), N("Curium"),
+    N("Berkelium"), N("Californium"), N("Einsteinium"), N("Fermium"), N("Mendelevium"), N("Nobelium"),
+    N("Lawrencium"), N("Rutherfordium"), N("Dubnium"), N("Seaborgium"), N("Bohrium"), N("Hassium"),
+    N("Meitnerium"), N("Darmstadtium"), N("Roentgenium"), N("Copernicium"), N("Nihonium"), N("Flerovium"),
+    N("Moscovium"), N("Livermorium"), N("Tennessine"), N("Oganesson")
+};
+
+enum class Category { Alkali, AlkalineEarth, Transition, PostTransition, Metalloid, Nonmetal, Halogen, Noble,
+                      Lanthanide, Actinide };
+
+Category categoryOf(int z) {
+    static const QList<int> alkali = {3, 11, 19, 37, 55, 87}, earth = {4, 12, 20, 38, 56, 88};
+    static const QList<int> metalloid = {5, 14, 32, 33, 51, 52};
+    static const QList<int> nonmetal = {1, 6, 7, 8, 15, 16, 34}, halogen = {9, 17, 35, 53, 85, 117};
+    static const QList<int> noble = {2, 10, 18, 36, 54, 86, 118};
+    static const QList<int> post = {13, 31, 49, 50, 81, 82, 83, 84, 113, 114, 115, 116};
+    if (alkali.contains(z)) return Category::Alkali;
+    if (earth.contains(z)) return Category::AlkalineEarth;
+    if (metalloid.contains(z)) return Category::Metalloid;
+    if (nonmetal.contains(z)) return Category::Nonmetal;
+    if (halogen.contains(z)) return Category::Halogen;
+    if (noble.contains(z)) return Category::Noble;
+    if (post.contains(z)) return Category::PostTransition;
+    if (z >= 57 && z <= 71) return Category::Lanthanide;
+    if (z >= 89 && z <= 103) return Category::Actinide;
+    return Category::Transition;
+}
+
+const char *categoryName(Category category) {
+    switch (category) {
+    case Category::Alkali: return N("Alkali metal");
+    case Category::AlkalineEarth: return N("Alkaline earth metal");
+    case Category::Transition: return N("Transition metal");
+    case Category::PostTransition: return N("Post-transition metal");
+    case Category::Metalloid: return N("Metalloid");
+    case Category::Nonmetal: return N("Nonmetal");
+    case Category::Halogen: return N("Halogen");
+    case Category::Noble: return N("Noble gas");
+    case Category::Lanthanide: return N("Lanthanide");
+    case Category::Actinide: return N("Actinide");
+    }
+    return "";
+}
+
+QString categoryColor(Category category) {
+    switch (category) {
+    case Category::Alkali: return QStringLiteral("#e5737f");
+    case Category::AlkalineEarth: return QStringLiteral("#e0a36c");
+    case Category::Transition: return QStringLiteral("#d6c26b");
+    case Category::PostTransition: return QStringLiteral("#8fbf8a");
+    case Category::Metalloid: return QStringLiteral("#6fc2b4");
+    case Category::Nonmetal: return QStringLiteral("#6fa8dc");
+    case Category::Halogen: return QStringLiteral("#8b8fe8");
+    case Category::Noble: return QStringLiteral("#c792ea");
+    case Category::Lanthanide: return QStringLiteral("#d98cb3");
+    case Category::Actinide: return QStringLiteral("#b98ad9");
+    }
+    return QStringLiteral("#999999");
+}
+
+// Period, group (0 for the f-block) and where it sits in the drawn table:
+// the lanthanides and actinides from cerium and thorium on go in two rows
+// underneath, as in the usual 18-column layout.
+void place(int z, int *period, int *group, int *row, int *column) {
+    static const int ends[] = {2, 10, 18, 36, 54, 86, 118};
+    int p = 0;
+    while (z > ends[p])
+        ++p;
+    const int start = p == 0 ? 1 : ends[p - 1] + 1;
+    const int index = z - start;
+    *period = p + 1;
+    int g;
+    if (p == 0)
+        g = z == 1 ? 1 : 18;
+    else if (p <= 2)
+        g = index < 2 ? index + 1 : index + 11;
+    else if (p <= 4)
+        g = index + 1;
+    else if (index < 2)
+        g = index + 1;
+    else if (index <= 16)
+        g = index == 2 ? 3 : 0;
+    else
+        g = index - 13;
+    *group = g;
+    if (g == 0) {
+        *row = p == 5 ? 8 : 9;
+        *column = index;  // Ce under the fourth column, just right of La.
+    } else {
+        *row = p;
+        *column = g - 1;
+    }
+}
+
+struct Subshell {
+    int n, l, electrons;
+};
+
+// Electrons filled in Madelung order, with the well-known exceptions where
+// a half-full or full d or f shell wins.
+std::vector<Subshell> configuration(int z) {
+    std::vector<std::pair<int, int>> order;
+    // By n + l, and by n where that is equal: 1s 2s 2p 3s 3p 4s 3d 4p…
+    for (int sum = 1; sum <= 8; ++sum) {
+        for (int n = 1; n <= sum; ++n) {
+            const int l = sum - n;
+            if (l < n && l <= 3)
+                order.push_back({n, l});
+        }
+    }
+    std::vector<Subshell> shells;
+    int left = z;
+    for (const auto &[n, l] : order) {
+        if (left <= 0)
+            break;
+        const int take = std::min(left, 2 * (2 * l + 1));
+        shells.push_back({n, l, take});
+        left -= take;
+    }
+    struct Move { int z, fromN, fromL, toN, toL, count; };
+    static const Move moves[] = {
+        {24, 4, 0, 3, 2, 1}, {29, 4, 0, 3, 2, 1}, {41, 5, 0, 4, 2, 1}, {42, 5, 0, 4, 2, 1}, {44, 5, 0, 4, 2, 1},
+        {45, 5, 0, 4, 2, 1}, {46, 5, 0, 4, 2, 2}, {47, 5, 0, 4, 2, 1}, {78, 6, 0, 5, 2, 1}, {79, 6, 0, 5, 2, 1},
+        {57, 4, 3, 5, 2, 1}, {58, 4, 3, 5, 2, 1}, {64, 4, 3, 5, 2, 1}, {89, 5, 3, 6, 2, 1}, {90, 5, 3, 6, 2, 2},
+        {91, 5, 3, 6, 2, 1}, {92, 5, 3, 6, 2, 1}, {93, 5, 3, 6, 2, 1}, {96, 5, 3, 6, 2, 1},
+    };
+    for (const Move &move : moves) {
+        if (move.z != z)
+            continue;
+        auto from = std::find_if(shells.begin(), shells.end(),
+                                 [&](const Subshell &s) { return s.n == move.fromN && s.l == move.fromL; });
+        if (from == shells.end())
+            continue;
+        from->electrons -= move.count;
+        auto to = std::find_if(shells.begin(), shells.end(),
+                               [&](const Subshell &s) { return s.n == move.toN && s.l == move.toL; });
+        if (to == shells.end())
+            shells.push_back({move.toN, move.toL, move.count});
+        else
+            to->electrons += move.count;
+        if (from->electrons == 0)
+            shells.erase(std::find_if(shells.begin(), shells.end(),
+                                      [&](const Subshell &s) { return s.n == move.fromN && s.l == move.fromL; }));
+    }
+    std::sort(shells.begin(), shells.end(), [](const Subshell &a, const Subshell &b) {
+        return a.n != b.n ? a.n < b.n : a.l < b.l;
+    });
+    return shells;
+}
+
+QString configurationText(int z) {
+    static const int cores[] = {86, 54, 36, 18, 10, 2};
+    static const char *coreNames[] = {"[Rn]", "[Xe]", "[Kr]", "[Ar]", "[Ne]", "[He]"};
+    static const QString superscripts = QStringLiteral("⁰¹²³⁴⁵⁶⁷⁸⁹");
+    static const char letters[] = {'s', 'p', 'd', 'f'};
+    // Written after the noble gas before it: iron is [Ar] 3d⁶ 4s².
+    int core = 0;
+    QString text;
+    for (int i = 0; i < 6; ++i) {
+        if (z > cores[i]) {
+            core = cores[i];
+            text = QString::fromLatin1(coreNames[i]);
+            break;
+        }
+    }
+    const std::vector<Subshell> inner = configuration(core);
+    for (const Subshell &shell : configuration(z)) {
+        int already = 0;
+        for (const Subshell &c : inner) {
+            if (c.n == shell.n && c.l == shell.l)
+                already = c.electrons;
+        }
+        if (shell.electrons == already)
+            continue;
+        QString count;
+        for (const QChar c : QString::number(shell.electrons))
+            count += superscripts.at(c.digitValue());
+        if (!text.isEmpty())
+            text += QLatin1Char(' ');
+        text += QString::number(shell.n) + QLatin1Char(letters[shell.l]) + count;
+    }
+    return text;
+}
+
+QVariantList shellCounts(int z) {
+    std::vector<int> counts;
+    for (const Subshell &shell : configuration(z)) {
+        if (int(counts.size()) < shell.n)
+            counts.resize(shell.n, 0);
+        counts[shell.n - 1] += shell.electrons;
+    }
+    QVariantList list;
+    for (int count : counts)
+        list << count;
+    return list;
+}
+
+// A Bohr model: the nucleus and each shell as a tilted ring, electrons
+// going round it, inner ones faster.
+QVariantList atomScene(int z, double phase) {
+    QVariantList items;
+    const QVariantList shells = shellCounts(z);
+    const QString colour = categoryColor(categoryOf(z));
+    const double nucleus = 0.35 + 0.02 * std::cbrt(double(z)) * 4;
+    items << QVariantMap{{"type", "sphere"}, {"center", v3(0, 0, 0)}, {"radius", nucleus}, {"color", colour}};
+    for (int k = 0; k < shells.size(); ++k) {
+        const double radius = nucleus + 0.55 * (k + 1);
+        const double tilt = (k * 37 % 90 - 40) * pi / 180, turn = k * 1.1;
+        const auto at = [&](double a) {
+            const double x = radius * std::cos(a), z0 = radius * std::sin(a);
+            // Tilt the ring about x, then turn it about y.
+            const double y = -z0 * std::sin(tilt), zt = z0 * std::cos(tilt);
+            return v3(x * std::cos(turn) + zt * std::sin(turn), y, -x * std::sin(turn) + zt * std::cos(turn));
+        };
+        const int steps = 48;
+        for (int i = 0; i < steps; ++i)
+            items << QVariantMap{{"type", "line"}, {"from", at(2 * pi * i / steps)}, {"to", at(2 * pi * (i + 1) / steps)},
+                                 {"color", "#8a92a0"}, {"width", 1.0}};
+        const int count = shells[k].toInt();
+        for (int e = 0; e < count; ++e) {
+            const double a = 2 * pi * e / count + 2 * pi * phase / (k + 1);
+            items << QVariantMap{{"type", "sphere"}, {"center", at(a)}, {"radius", 0.07}, {"color", "#7fb6ff"},
+                                 {"detail", 4}};
+        }
+    }
+    return items;
+}
+
 // Splits a reaction at its arrow: "A + B = C" into {"A + B", "C"}.
 bool splitReaction(const QString &text, QString *left, QString *right) {
     static const QRegularExpression arrow(QStringLiteral("<=>|<->|⇌|⟶|→|⇒|->|=>|="));
@@ -1280,4 +1528,123 @@ QVariantMap Chemistry::amounts(const QString &reaction, int index, const QString
 void Chemistry::copyText(const QString &text) const {
     if (QClipboard *clipboard = QGuiApplication::clipboard())
         clipboard->setText(text);
+}
+
+QVariantList Chemistry::elements() const {
+    QVariantList list;
+    for (int z = 1; z <= 118; ++z) {
+        int period, group, row, column;
+        place(z, &period, &group, &row, &column);
+        const Category category = categoryOf(z);
+        list << QVariantMap{{"z", z}, {"symbol", QString::fromLatin1(elementTable[z - 1].symbol)},
+                            {"name", tr(elementNames[z - 1])}, {"mass", elementTable[z - 1].mass},
+                            {"row", row}, {"column", column}, {"color", categoryColor(category)},
+                            {"category", tr(categoryName(category))}};
+    }
+    return list;
+}
+
+QVariantMap Chemistry::element(int z, double phase) const {
+    if (z < 1 || z > 118)
+        return {{"ok", false}};
+    int period, group, row, column;
+    place(z, &period, &group, &row, &column);
+    const Category category = categoryOf(z);
+    const int ve = valenceElectrons(z);
+    // The block of the subshell being filled; helium sits over the p-block
+    // but fills 1s.
+    char block = 's';
+    if (category == Category::Lanthanide || category == Category::Actinide)
+        block = 'f';
+    else if (group >= 3 && group <= 12)
+        block = 'd';
+    else if (group >= 13 && z != 2)
+        block = 'p';
+    QStringList shellText;
+    for (const QVariant &count : shellCounts(z))
+        shellText << count.toString();
+    return {
+        {"ok", true}, {"z", z}, {"symbol", QString::fromLatin1(elementTable[z - 1].symbol)},
+        {"name", tr(elementNames[z - 1])}, {"mass", elementTable[z - 1].mass},
+        {"massText", Sciences::formatScience(elementTable[z - 1].mass)}, {"period", period},
+        {"group", group}, {"block", QString(QLatin1Char(block))}, {"category", tr(categoryName(category))},
+        {"color", categoryColor(category)}, {"configuration", configurationText(z)},
+        {"shells", shellText.join(QStringLiteral(", "))},
+        {"valence", ve >= 0 ? QVariant(ve == 8 && z != 2 ? 8 : ve) : QVariant()},
+        {"radius", covalentRadius(QString::fromLatin1(elementTable[z - 1].symbol))},
+        {"scene", atomScene(z, phase)},
+    };
+}
+
+QVariantList Chemistry::atom(int z, double phase) const {
+    return z >= 1 && z <= 118 ? atomScene(z, phase) : QVariantList();
+}
+
+QVariantMap Chemistry::reacting(const QString &reaction, const QVariantMap &grams) const {
+    QVariantMap result{{"ok", false}};
+    const QVariantMap analysis = analyze(reaction);
+    const QVariantList species = analysis.value(QStringLiteral("species")).toList();
+    if (!analysis.value(QStringLiteral("ok")).toBool()) {
+        result.insert(QStringLiteral("error"), analysis.value(QStringLiteral("error")));
+        return result;
+    }
+    // How many times the reaction can run on each reactant given; the
+    // smallest decides, and that reactant is the limiting one.
+    double runs = std::numeric_limits<double>::infinity();
+    int limiting = -1;
+    QVariantMap errors;
+    std::vector<double> given(species.size(), -1);
+    for (int i = 0; i < species.size(); ++i) {
+        const QString text = grams.value(QString::number(i)).toString().trimmed();
+        if (text.isEmpty())
+            continue;
+        QString body = text;
+        body.replace(QLatin1Char(','), QLatin1Char('.'));
+        bool ok = false;
+        const double mass = body.toDouble(&ok);
+        if (!ok || !(mass > 0)) {
+            errors.insert(QString::number(i), tr(N("Enter a mass in grams")));
+            continue;
+        }
+        given[i] = mass;
+        const QVariantMap map = species[i].toMap();
+        if (map.value(QStringLiteral("side")).toInt() != 0)
+            continue;
+        const double n = mass / map.value(QStringLiteral("molarMass")).toDouble()
+            / map.value(QStringLiteral("coefficient")).toDouble();
+        if (n < runs) {
+            runs = n;
+            limiting = i;
+        }
+    }
+    result.insert(QStringLiteral("errors"), errors);
+    if (limiting < 0) {
+        result.insert(QStringLiteral("error"), tr(N("Enter the mass of at least one reactant")));
+        return result;
+    }
+    QVariantList rows;
+    for (int i = 0; i < species.size(); ++i) {
+        const QVariantMap map = species[i].toMap();
+        const double molar = map.value(QStringLiteral("molarMass")).toDouble();
+        const double n = runs * map.value(QStringLiteral("coefficient")).toDouble();
+        const bool reactant = map.value(QStringLiteral("side")).toInt() == 0;
+        QVariantMap row{{"formula", map.value(QStringLiteral("formula"))}, {"side", map.value(QStringLiteral("side"))},
+                        {"molesText", Sciences::formatScience(n)}, {"massText", Sciences::formatScience(n * molar)},
+                        {"limiting", i == limiting}};
+        // What a reactant has left over when another runs out first.
+        if (reactant && given[i] > 0 && i != limiting)
+            row.insert(QStringLiteral("leftText"), Sciences::formatScience(std::max(0.0, given[i] - n * molar)));
+        rows << row;
+    }
+    result.insert(QStringLiteral("rows"), rows);
+    result.insert(QStringLiteral("limiting"), limiting);
+    result.insert(QStringLiteral("ok"), true);
+    return result;
+}
+
+double Chemistry::molarMassOf(const QString &formula, bool *ok) {
+    Counts counts;
+    QString error;
+    *ok = parseFormula(formula, &counts, &error) && !counts.isEmpty();
+    return *ok ? molarMass(counts) : 0;
 }

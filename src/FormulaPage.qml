@@ -31,6 +31,15 @@ Item {
     property int highlighted: 0
     // The last few calculators used, newest first, kept between launches.
     property string recentJson: "[]"
+    // The unit each quantity is typed in, by id; SI when missing.
+    property var units: ({})
+    // The right-hand side: "3d", or "graph" of the answer against `along`.
+    property string view: "3d"
+    property string along: ""
+    property bool showSteps: false
+    property bool showConstants: false
+    // The field a constant goes into: the one typed in last.
+    property var lastField: null
 
     // Names come from C++, so they are asked for again in a new language.
     readonly property var calculatorList: (translator.language, sciences.calculators(field))
@@ -57,7 +66,7 @@ Item {
 
     function store() {
         const all = saved();
-        all[calculatorId] = { texts: texts, unknown: unknown };
+        all[calculatorId] = { texts: texts, unknown: unknown, units: units, along: along };
         savedJson = JSON.stringify(all);
     }
 
@@ -73,8 +82,11 @@ Item {
         // Values first: the fields are rebuilt as soon as the id changes,
         // and they read the values when they are made.
         browsing = false;
+        lastField = null;
         texts = values;
+        units = memory.units || {};
         unknown = info.solvable ? (memory.unknown || info.unknown) : "";
+        along = memory.along || "";
         calculatorId = id;
         revision++;
         recalculate();
@@ -167,8 +179,54 @@ Item {
     function recalculate() {
         if (calculatorId === "")
             return;
-        result = sciences.solve(calculatorId, texts, unknown);
+        result = sciences.solve(calculatorId, texts, unknown, units);
         store();
+    }
+
+    // Changing a unit keeps the quantity: 25 m/s becomes 90 km/h.
+    function setUnit(id, choice, unit) {
+        const next = Object.assign({}, units);
+        next[id] = choice;
+        if (id !== unknown && result.numbers && result.numbers[id] !== undefined)
+            setText(id, sciences.inUnit(result.numbers[id], unit, choice));
+        units = next;
+        revision++;
+        recalculate();
+    }
+    function unitOf(variable) {
+        const choice = units[variable.id];
+        return choice !== undefined && choice !== "" ? choice : variable.unit;
+    }
+
+    // The quantity along the graph's x axis: the one picked, or the first
+    // that isn't the answer.
+    readonly property string graphAlong: {
+        const vars = calculator.variables || [];
+        for (const v of vars) {
+            if (v.id === along && v.id !== unknown)
+                return v.id;
+        }
+        for (const v of vars) {
+            if (v.id !== unknown)
+                return v.id;
+        }
+        return "";
+    }
+    readonly property var graphInfo: view === "graph" && calculatorId !== "" && graphAlong !== ""
+        ? sciences.graph(calculatorId, result.numbers || {}, unknown, graphAlong) : ({ ok: false })
+
+    function insertConstant(value) {
+        if (!lastField && fields.count > 0) {
+            for (let i = 0; i < fields.count; ++i) {
+                const item = fields.itemAt(i);
+                if (item && !item.isUnknown) {
+                    lastField = item.field;
+                    break;
+                }
+            }
+        }
+        if (lastField)
+            lastField.insert(value);
     }
 
     function copy(text, key) {
@@ -184,6 +242,9 @@ Item {
         property alias calculator: page.calculatorId
         property alias values: page.savedJson
         property alias recent: page.recentJson
+        property alias view: page.view
+        property alias steps: page.showSteps
+        property alias constants: page.showConstants
     }
 
     // Only for the mode showing: the Geometry and Physics pages both exist.
@@ -251,6 +312,24 @@ Item {
                 font.pixelSize: page.scaled(12)
             }
         }
+    }
+
+    // The unit a quantity is typed in, when it can be more than one.
+    component UnitBox: ComboBox {
+        property var variable: ({})
+        readonly property var choices: variable.unit !== undefined ? sciences.unitChoices(variable.unit) : []
+        visible: choices.length > 1
+        Layout.preferredWidth: page.scaled(92)
+        Layout.preferredHeight: Math.round(page.scaled(15) * 2.2)
+        Layout.alignment: Qt.AlignBottom
+        topInset: 0
+        bottomInset: 0
+        model: choices
+        currentIndex: Math.max(0, choices.indexOf(page.unitOf(variable)))
+        font.family: "iA Writer Mono S"
+        font.pixelSize: page.scaled(12)
+        Accessible.name: qsTr("Unit")
+        onActivated: function(index) { page.setUnit(variable.id, choices[index], variable.unit); }
     }
 
     GridLayout {
@@ -391,7 +470,7 @@ Item {
                     visible: !page.browsing && page.recent.length > 1
                     spacing: page.scaled(6)
                     Repeater {
-                        model: page.recent.filter(id => id !== page.calculatorId && page.nameOf(id) !== "").slice(0, 4)
+                        model: page.recent.filter(id => id !== page.calculatorId && page.nameOf(id) !== "").slice(0, 3)
                         Rectangle {
                             width: recentText.implicitWidth + page.scaled(16)
                             height: page.scaled(24)
@@ -586,8 +665,11 @@ Item {
                         id: row
                         required property var modelData
                         readonly property bool isUnknown: modelData.id === page.unknown
+                        readonly property bool hasUnits: sciences.unitChoices(modelData.unit).length > 1
+                        // The unit is in the name unless a picker shows it.
                         readonly property string label: modelData.symbol + " · " + modelData.name
-                            + (modelData.unit !== "" ? ", " + modelData.unit : "")
+                            + (modelData.unit !== "" && !hasUnits ? ", " + modelData.unit : "")
+                        property alias field: input
                         Layout.fillWidth: true
                         visible: !page.browsing
                         spacing: page.scaled(8)
@@ -646,6 +728,13 @@ Item {
                                 ? page.texts[row.modelData.id] : row.modelData.text
                             onTextChanged: if (text !== page.texts[row.modelData.id]) page.setText(row.modelData.id, text)
                             onAccepted: page.recalculate()
+                            Connections {
+                                target: input.input
+                                function onActiveFocusChanged() {
+                                    if (input.input.activeFocus)
+                                        page.lastField = input;
+                                }
+                            }
                         }
 
                         // The quantity being solved for: its answer, which
@@ -675,7 +764,8 @@ Item {
                                     anchors.rightMargin: 12
                                     verticalAlignment: Text.AlignVCenter
                                     text: page.copied === "answer" ? qsTr("Copied")
-                                        : (page.result.ok ? page.result.text + (row.modelData.unit !== "" ? " " + row.modelData.unit : "")
+                                        : (page.result.ok ? page.result.text
+                                                            + (!row.hasUnits && (page.result.unit || "") !== "" ? " " + page.result.unit : "")
                                                           : "—")
                                     color: page.inkColor
                                     fontSizeMode: Text.HorizontalFit
@@ -693,6 +783,11 @@ Item {
                                 }
                             }
                         }
+
+                        UnitBox {
+                            variable: row.modelData
+                            Layout.bottomMargin: input.error !== "" && !row.isUnknown ? page.scaled(14) : 0
+                        }
                     }
                 }
 
@@ -706,6 +801,130 @@ Item {
                     font.pixelSize: page.scaled(12)
                 }
 
+                // Show steps · Constants: two toggles, like Symbolab's.
+                Flow {
+                    Layout.fillWidth: true
+                    visible: !page.browsing
+                    spacing: page.scaled(6)
+
+                    Repeater {
+                        model: [
+                            { key: "steps", label: qsTr("Show steps"), shown: true },
+                            { key: "constants", label: qsTr("Constants"), shown: page.field !== "geometry" }
+                        ]
+                        Rectangle {
+                            readonly property bool on: modelData.key === "steps" ? page.showSteps : page.showConstants
+                            visible: modelData.shown
+                            width: toggleText.implicitWidth + page.scaled(18)
+                            height: page.scaled(28)
+                            radius: height / 2
+                            color: on ? page.mixColors(page.pageColor, page.accentColor, 0.25)
+                                      : page.mixColors(page.pageColor, page.inkColor, toggleHit.containsMouse ? 0.13 : 0.06)
+                            border.width: 1
+                            border.color: on ? page.accentColor : page.mixColors(page.pageColor, page.inkColor, 0.18)
+                            Accessible.role: Accessible.CheckBox
+                            Accessible.name: modelData.label
+                            Accessible.checked: on
+                            Text {
+                                id: toggleText
+                                anchors.centerIn: parent
+                                text: (parent.on ? "▾ " : "▸ ") + modelData.label
+                                color: page.inkColor
+                                font.family: "iA Writer Mono S"
+                                font.pixelSize: page.scaled(12)
+                            }
+                            MouseArea {
+                                id: toggleHit
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (modelData.key === "steps")
+                                        page.showSteps = !page.showSteps;
+                                    else
+                                        page.showConstants = !page.showConstants;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Constants to put into the field typed in last.
+                Card {
+                    visible: !page.browsing && page.showConstants && page.field !== "geometry"
+                    title: qsTr("Click one to put it in the field you typed in last")
+
+                    Flow {
+                        width: parent.width
+                        spacing: page.scaled(6)
+                        Repeater {
+                            model: page.showConstants ? (translator.language, sciences.constants()) : []
+                            Rectangle {
+                                width: constantText.implicitWidth + page.scaled(16)
+                                height: page.scaled(26)
+                                radius: height / 2
+                                color: page.mixColors(page.pageColor, page.inkColor, constantHit.containsMouse ? 0.14 : 0.06)
+                                border.width: 1
+                                border.color: page.mixColors(page.pageColor, page.inkColor, 0.16)
+                                Accessible.role: Accessible.Button
+                                Accessible.name: modelData.name
+                                Text {
+                                    id: constantText
+                                    anchors.centerIn: parent
+                                    text: modelData.symbol
+                                    color: page.inkColor
+                                    font.family: "iA Writer Mono S"
+                                    font.pixelSize: page.scaled(12)
+                                    font.bold: true
+                                }
+                                MouseArea {
+                                    id: constantHit
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: page.insertConstant(modelData.value)
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.delay: 300
+                                    ToolTip.text: modelData.name + "\n" + modelData.symbol + " = " + modelData.text
+                                                  + (modelData.unit !== "" ? " " + modelData.unit : "")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // The working, step by step.
+                Card {
+                    visible: !page.browsing && page.showSteps && page.calculator.solvable === true
+                             && (page.result.steps || []).length > 0
+                    title: qsTr("Steps")
+
+                    Repeater {
+                        model: page.result.steps || []
+                        Column {
+                            width: parent.width
+                            spacing: 2
+                            Text {
+                                width: parent.width
+                                text: (index + 1) + ". " + modelData.label
+                                color: page.mixColors(page.pageColor, page.inkColor, 0.55)
+                                font.family: "iA Writer Mono S"
+                                font.pixelSize: page.scaled(11)
+                            }
+                            Text {
+                                width: parent.width
+                                text: modelData.text
+                                wrapMode: Text.Wrap
+                                color: index === (page.result.steps.length - 1) ? page.accentColor : page.inkColor
+                                font.family: "iA Writer Mono S"
+                                font.pixelSize: page.scaled(14)
+                                font.bold: index === (page.result.steps.length - 1)
+                                bottomPadding: page.scaled(4)
+                            }
+                        }
+                    }
+                }
+
                 Card {
                     visible: !page.browsing && page.result.outputs !== undefined && page.result.outputs.length > 0
                     title: page.calculator.solvable ? qsTr("Also") : qsTr("Results")
@@ -717,40 +936,64 @@ Item {
                             id: outputRow
                             required property var modelData
                             required property int index
+                            readonly property bool working: page.showSteps && (modelData.working || "") !== ""
                             width: parent.width
                             height: Math.max(valueText.implicitHeight, nameText.implicitHeight) + page.scaled(10)
+                                    + (working ? workingText.implicitHeight + page.scaled(2) : 0)
                             radius: 6
                             color: outputHit.containsMouse ? page.mixColors(page.pageColor, page.inkColor, 0.08) : "transparent"
 
-                            Text {
-                                id: nameText
+                            Item {
+                                id: line
                                 anchors.left: parent.left
-                                anchors.leftMargin: page.scaled(4)
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width * 0.5
-                                text: page.copied === "output" + outputRow.index ? qsTr("Copied")
-                                    : outputRow.modelData.symbol + " · " + outputRow.modelData.name
-                                wrapMode: Text.Wrap
-                                color: page.copied === "output" + outputRow.index ? page.accentColor
-                                    : page.mixColors(page.pageColor, page.inkColor, 0.6)
-                                font.family: "iA Writer Mono S"
-                                font.pixelSize: page.scaled(12)
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                height: Math.max(valueText.implicitHeight, nameText.implicitHeight) + page.scaled(10)
+
+                                Text {
+                                    id: nameText
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: page.scaled(4)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width * 0.5
+                                    text: page.copied === "output" + outputRow.index ? qsTr("Copied")
+                                        : outputRow.modelData.symbol + " · " + outputRow.modelData.name
+                                    wrapMode: Text.Wrap
+                                    color: page.copied === "output" + outputRow.index ? page.accentColor
+                                        : page.mixColors(page.pageColor, page.inkColor, 0.6)
+                                    font.family: "iA Writer Mono S"
+                                    font.pixelSize: page.scaled(12)
+                                }
+                                Text {
+                                    id: valueText
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: page.scaled(4)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width * 0.48
+                                    horizontalAlignment: Text.AlignRight
+                                    text: outputRow.modelData.text + (outputRow.modelData.unit === "" ? ""
+                                        : (outputRow.modelData.unit === "°" || outputRow.modelData.unit === "%" ? "" : " ")
+                                          + outputRow.modelData.unit)
+                                    color: page.inkColor
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: page.scaled(10)
+                                    font.family: "iA Writer Mono S"
+                                    font.pixelSize: page.scaled(16)
+                                }
                             }
                             Text {
-                                id: valueText
+                                id: workingText
+                                visible: outputRow.working
+                                anchors.top: line.bottom
+                                anchors.left: parent.left
                                 anchors.right: parent.right
+                                anchors.leftMargin: page.scaled(4)
                                 anchors.rightMargin: page.scaled(4)
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width * 0.48
-                                horizontalAlignment: Text.AlignRight
-                                text: outputRow.modelData.text + (outputRow.modelData.unit === "" ? ""
-                                    : (outputRow.modelData.unit === "²" || outputRow.modelData.unit === "³"
-                                       || outputRow.modelData.unit === "°" ? "" : " ") + outputRow.modelData.unit)
-                                color: page.inkColor
-                                fontSizeMode: Text.HorizontalFit
-                                minimumPixelSize: page.scaled(10)
+                                text: outputRow.modelData.working || ""
+                                wrapMode: Text.Wrap
+                                color: page.mixColors(page.pageColor, page.accentColor, 0.8)
                                 font.family: "iA Writer Mono S"
-                                font.pixelSize: page.scaled(16)
+                                font.pixelSize: page.scaled(11)
                             }
                             MouseArea {
                                 id: outputHit
@@ -767,9 +1010,9 @@ Item {
                     Layout.fillWidth: true
                     visible: !page.browsing
                     wrapMode: Text.Wrap
-                    text: page.field === "geometry"
+                    text: (page.field === "geometry"
                         ? qsTr("Lengths are in any one unit; areas and volumes come out in its square and cube. Values can be sums, like 2*pi or sqrt(2). Click a result to copy it.")
-                        : qsTr("Values are in SI units and can be sums, like 0.8*299792458 or 5.5*10^(-7). Angles are in degrees. Click a result to copy it.")
+                        : qsTr("Pick a unit beside each value, or type sums like 0.8*299792458 or 5.5*10^(-7). Angles are in degrees. Click a result to copy it."))
                     // A reminder of the keys, under the hint.
                     + "\n" + qsTr("Ctrl+F: find a calculator · Alt+↑/↓: previous or next")
                     color: page.mixColors(page.pageColor, page.inkColor, 0.45)
@@ -779,19 +1022,162 @@ Item {
             }
         }
 
-        SceneCanvas {
-            id: canvas
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: page.scaled(180)
-            animated: page.calculator.animated === true
-            scene: page.calculatorId !== ""
-                ? sciences.scene(page.calculatorId, page.result.numbers || {}, phase, String(page.accentColor))
-                : []
-            caption: page.calculator.name || ""
-            pageColor: page.pageColor
-            inkColor: page.inkColor
-            fontPixelSize: page.scaled(12)
+            Layout.minimumHeight: page.scaled(200)
+            spacing: page.scaled(8)
+
+            // 3D picture or graph; on the graph, what goes along x.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: page.scaled(6)
+
+                Repeater {
+                    model: [{ key: "3d", label: qsTr("3D") }, { key: "graph", label: qsTr("Graph") }]
+                    Rectangle {
+                        readonly property bool on: page.view === modelData.key
+                        Layout.preferredWidth: viewText.implicitWidth + page.scaled(22)
+                        Layout.preferredHeight: page.scaled(28)
+                        radius: Math.min(8, height * 0.3)
+                        color: on ? page.mixColors(page.pageColor, page.inkColor, 0.14)
+                                  : page.mixColors(page.pageColor, page.inkColor, viewHit.containsMouse ? 0.08 : 0.03)
+                        border.width: 1
+                        border.color: on ? page.accentColor : page.mixColors(page.pageColor, page.inkColor, 0.16)
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData.label
+                        Text {
+                            id: viewText
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            color: page.inkColor
+                            font.family: "iA Writer Mono S"
+                            font.pixelSize: page.scaled(12)
+                            font.bold: parent.on
+                        }
+                        MouseArea {
+                            id: viewHit
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: page.view = modelData.key
+                        }
+                    }
+                }
+
+                Item { Layout.preferredWidth: page.scaled(8) }
+
+                Text {
+                    visible: page.view === "graph"
+                    text: qsTr("along x:")
+                    color: page.mixColors(page.pageColor, page.inkColor, 0.55)
+                    font.family: "iA Writer Mono S"
+                    font.pixelSize: page.scaled(12)
+                }
+                Flow {
+                    visible: page.view === "graph"
+                    Layout.fillWidth: true
+                    spacing: page.scaled(4)
+                    Repeater {
+                        model: page.view === "graph" ? (page.calculator.variables || []).filter(v => v.id !== page.unknown) : []
+                        Rectangle {
+                            readonly property bool on: modelData.id === page.graphAlong
+                            width: alongText.implicitWidth + page.scaled(14)
+                            height: page.scaled(24)
+                            radius: height / 2
+                            color: on ? page.mixColors(page.pageColor, page.accentColor, 0.28)
+                                      : page.mixColors(page.pageColor, page.inkColor, alongHit.containsMouse ? 0.12 : 0.05)
+                            border.width: 1
+                            border.color: on ? page.accentColor : page.mixColors(page.pageColor, page.inkColor, 0.16)
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.name: modelData.name
+                            Accessible.checked: on
+                            Text {
+                                id: alongText
+                                anchors.centerIn: parent
+                                text: modelData.symbol
+                                color: page.inkColor
+                                font.family: "iA Writer Mono S"
+                                font.pixelSize: page.scaled(12)
+                            }
+                            MouseArea {
+                                id: alongHit
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    page.along = modelData.id;
+                                    page.store();
+                                }
+                            }
+                        }
+                    }
+                }
+                Item { Layout.fillWidth: page.view !== "graph" }
+            }
+
+            SceneCanvas {
+                id: canvas
+                visible: page.view === "3d"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                animated: page.calculator.animated === true
+                scene: visible && page.calculatorId !== ""
+                    ? sciences.scene(page.calculatorId, page.result.numbers || {}, phase, String(page.accentColor))
+                    : []
+                caption: page.calculator.name || ""
+                pageColor: page.pageColor
+                inkColor: page.inkColor
+                fontPixelSize: page.scaled(12)
+            }
+
+            Item {
+                visible: page.view === "graph"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                GraphCanvas {
+                    id: plot
+                    anchors.fill: parent
+                    visible: page.graphInfo.ok === true
+                    functions: page.graphInfo.ok ? [page.graphInfo.function] : []
+                    colors: [page.accentColor]
+                    markers: page.graphInfo.ok ? [{ x: page.graphInfo.x, y: page.graphInfo.y, color: "#e0b36c" }] : []
+                    pageColor: page.pageColor
+                    inkColor: page.inkColor
+                    fontPixelSize: page.scaled(11)
+                }
+                // Frame the range whenever the curve changes.
+                Connections {
+                    target: page
+                    function onGraphInfoChanged() {
+                        if (page.graphInfo.ok)
+                            Qt.callLater(() => plot.graph.showRange(page.graphInfo.from, page.graphInfo.to));
+                    }
+                }
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.margins: page.scaled(12)
+                    visible: page.graphInfo.ok === true
+                    text: qsTr("%1 against %2, in SI units").arg(page.graphInfo.yName || "").arg(page.graphInfo.xName || "")
+                    color: page.mixColors(page.pageColor, page.inkColor, 0.6)
+                    font.family: "iA Writer Mono S"
+                    font.pixelSize: page.scaled(12)
+                }
+                Text {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.8
+                    visible: page.graphInfo.ok !== true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    text: page.graphInfo.error || qsTr("Nothing to plot yet")
+                    color: page.mixColors(page.pageColor, page.inkColor, 0.55)
+                    font.family: "iA Writer Mono S"
+                    font.pixelSize: page.scaled(13)
+                }
+            }
         }
     }
 }

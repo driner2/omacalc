@@ -928,7 +928,7 @@ private slots:
     void solvesEveryFormulaForEachQuantity() {
         Sciences sciences;
         int checked = 0;
-        for (const QString &field : {QStringLiteral("geometry"), QStringLiteral("physics")}) {
+        for (const QString &field : {QStringLiteral("geometry"), QStringLiteral("physics"), QStringLiteral("chemistry")}) {
             for (const QVariant &entry : sciences.calculators(field)) {
                 const QString id = entry.toMap().value("id").toString();
                 const QVariantMap calculator = sciences.calculator(id);
@@ -966,7 +966,7 @@ private slots:
 
     void worksOutShapes() {
         Sciences sciences;
-        QCOMPARE(sciences.calculators("physics").size(), 66);
+        QCOMPARE(sciences.calculators("physics").size(), 81);
         QVERIFY(sciences.calculators("geometry").size() >= 20);
         const auto output = [&](const QString &id, const QVariantMap &texts, int index) {
             const QVariantMap result = sciences.solve(id, texts);
@@ -993,7 +993,7 @@ private slots:
 
     void drawsEveryScene() {
         Sciences sciences;
-        for (const QString &field : {QStringLiteral("geometry"), QStringLiteral("physics")}) {
+        for (const QString &field : {QStringLiteral("geometry"), QStringLiteral("physics"), QStringLiteral("chemistry")}) {
             for (const QVariant &entry : sciences.calculators(field)) {
                 const QString id = entry.toMap().value("id").toString();
                 for (double phase : {0.0, 0.3, 0.7}) {
@@ -1016,6 +1016,112 @@ private slots:
         QCOMPARE(geometry.faces.size(), size_t(6 + 180 + (24 + 2) + (12 + 2 + 14 + 1) + 28 * 12));
         QCOMPARE(geometry.lines.size(), size_t(1));
         QCOMPARE(geometry.labels.size(), size_t(1));
+    }
+
+    // The working: the formula turned round for the unknown, the numbers put
+    // in, and the answer; by search when the unknown appears twice.
+    void showsTheWorking() {
+        Sciences sciences;
+        const auto lines = [&](const QString &id, const QVariantMap &texts, const QString &unknown,
+                               const QVariantMap &units = {}) {
+            QStringList list;
+            for (const QVariant &step : sciences.solve(id, texts, unknown, units).value("steps").toList())
+                list << step.toMap().value("text").toString();
+            return list;
+        };
+        QCOMPARE(lines("newton", {{"Fp", "120"}, {"Fr", "40"}, {"m", "20"}}, "a"),
+                 QStringList({"F₁ − F₂ = m·a", "a = (F₁ − F₂) / m", "a = (120 − 40) / 20", "a = 4 m/s²"}));
+        QCOMPARE(lines("parallel", {{"ra", "10"}, {"rb", "20"}}, "R").at(1), QStringLiteral("R = 1 / (1 / R₁ + 1 / R₂)"));
+        QCOMPARE(lines("malus", {{"I", "75"}, {"Iz", "100"}}, "th").at(1), QStringLiteral("θ = acos(√(I / I₀))"));
+        // Already alone: no rearranging to show.
+        QCOMPARE(lines("force", {{"m", "10"}, {"a", "5"}}, "F"),
+                 QStringList({"F = m·a", "F = 10·5", "F = 50 N"}));
+        const QStringList quadratic = lines("displacement", {{"s", "40"}, {"u", "3"}, {"a", "2"}}, "t");
+        QCOMPARE(quadratic.at(1), QStringLiteral("40 = 3·t + 0.5·2·t²"));
+        QCOMPARE(quadratic.at(2), QStringLiteral("t = 5 s"));
+
+        // Every rearranged formula gives the answer the search found.
+        for (const QString &field : {QStringLiteral("geometry"), QStringLiteral("physics"), QStringLiteral("chemistry")}) {
+            for (const QVariant &entry : sciences.calculators(field)) {
+                const QVariantMap calculator = sciences.calculator(entry.toMap().value("id").toString());
+                if (!calculator.value("solvable").toBool())
+                    continue;
+                QVariantMap texts;
+                for (const QVariant &var : calculator.value("variables").toList())
+                    texts.insert(var.toMap().value("id").toString(), var.toMap().value("text"));
+                const QVariantMap result = sciences.solve(calculator.value("id").toString(), texts,
+                                                          calculator.value("unknown").toString());
+                QVERIFY2(result.value("steps").toList().size() >= 2, qPrintable(calculator.value("id").toString()));
+            }
+        }
+
+        // Shapes show each measure's working on one line.
+        const QVariantMap cylinder = sciences.solve("cylinder", {{"r", "1.5"}, {"h", "4"}});
+        QCOMPARE(cylinder.value("outputs").toList().at(0).toMap().value("working").toString(),
+                 QStringLiteral("V = π·r²·h = π·1.5²·4 = 28.274334"));
+        const QVariantMap triangle = sciences.solve("triangle", {{"a", "3"}, {"b", "4"}, {"c", "5"}});
+        QVERIFY(triangle.value("outputs").toList().at(4).toMap().value("working").toString().endsWith("= 90°"));
+    }
+
+    void plotsOneQuantityAgainstAnother() {
+        Sciences sciences;
+        // T = 2π√(L/g) against L, through the point L = 1.
+        const QVariantMap pendulum = sciences.graph("pendulum", {{"L", 1}, {"g", 9.80665}}, "T", "L");
+        QVERIFY(pendulum.value("ok").toBool());
+        const Expression curve = Expression::compile(pendulum.value("function").toString(), {"x"});
+        QVERIFY2(curve.isValid(), qPrintable(pendulum.value("function").toString()));
+        QVERIFY(qAbs(curve.evaluate(1.0) - 2.0064092925) < 1e-9);
+        QVERIFY(qAbs(curve.evaluate(4.0) - 2 * 2.0064092925) < 1e-9);
+        QCOMPARE(pendulum.value("to").toDouble(), 2.0);
+        // Angles are degrees in the formula and radians on the graph.
+        const QVariantMap malus = sciences.graph("malus", {{"Iz", 100}, {"th", 30}}, "I", "th");
+        const Expression light = Expression::compile(malus.value("function").toString(), {"x"});
+        QVERIFY(qAbs(light.evaluate(60.0) - 25) < 1e-9);
+        // Constants of any size read back: F = k·q₁q₂/r² against r.
+        const QVariantMap coulomb = sciences.graph("coulomb", {{"qa", 1e-6}, {"qb", 1e-6}, {"r", 0.1}}, "F", "r");
+        QVERIFY(qAbs(Expression::compile(coulomb.value("function").toString(), {"x"}).evaluate(0.1) - 0.89875517923) < 1e-9);
+        // A shape plots its first measure.
+        const QVariantMap cube = sciences.graph("cube", {{"a", 2}}, "", "a");
+        QVERIFY(qAbs(Expression::compile(cube.value("function").toString(), {"x"}).evaluate(3.0) - 27) < 1e-9);
+        // The unknown twice over can't be written as a curve.
+        QVERIFY(!sciences.graph("displacement", {{"s", 40}, {"u", 3}, {"a", 2}}, "t", "a").value("ok").toBool());
+    }
+
+    void worksOutSolutions() {
+        Sciences sciences;
+        // A molar mass can be a formula: 9 g of water is half a mole.
+        const QVariantMap water = sciences.solve("moles", {{"m", "9.0075"}, {"mm", "H2O"}}, "n");
+        QVERIFY2(water.value("ok").toBool(), qPrintable(water.value("error").toString()));
+        QVERIFY(qAbs(water.value("value").toDouble() - 0.5) < 1e-3);
+        QCOMPARE(water.value("steps").toList().first().toMap().value("text").toString(), QStringLiteral("M(H₂O) = 18.015 g/mol"));
+        QVERIFY(!sciences.solve("moles", {{"m", "9"}, {"mm", "Xx"}}, "n").value("ok").toBool());
+        // 250 mL of 2 mol/L made up to 1 mol/L needs 500 mL in all.
+        QCOMPARE(sciences.solve("dilution", {{"ca", "2"}, {"va", "250"}, {"cb", "1"}}, "vb", {{"va", "mL"}, {"vb", "mL"}})
+                     .value("text").toString(), QStringLiteral("500"));
+        QVERIFY(qAbs(sciences.solve("ph", {{"H", "10^(-3)"}}, "pH").value("value").toDouble() - 3) < 1e-12);
+        QVERIFY(qAbs(sciences.solve("ph", {{"pH", "2.5"}}, "H").value("value").toDouble() - std::pow(10, -2.5)) < 1e-12);
+    }
+
+    void typesInOtherUnits() {
+        Sciences sciences;
+        QCOMPARE(sciences.unitChoices("m/s").first().toString(), QStringLiteral("m/s"));
+        QVERIFY(sciences.unitChoices("m/s").contains("km/h"));
+        QVERIFY(sciences.unitChoices("Ω").contains("kΩ"));
+        QVERIFY(sciences.unitChoices("").isEmpty());
+        // 90 km in 2 h is 12.5 m/s, shown as 45 km/h.
+        const QVariantMap result = sciences.solve("velocity", {{"d", "90"}, {"t", "2"}}, "v",
+                                                  {{"d", "km"}, {"t", "h"}, {"v", "km/h"}});
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("text").toString(), QStringLiteral("45"));
+        QCOMPARE(result.value("unit").toString(), QStringLiteral("km/h"));
+        QCOMPARE(result.value("numbers").toMap().value("v").toDouble(), 12.5);
+        QCOMPARE(result.value("steps").toList().first().toMap().value("text").toString(),
+                 QStringLiteral("90 km = 90,000 m, 2 h = 7,200 s"));
+        // 4.7 kΩ and 2 mA give 9.4 V.
+        QCOMPARE(sciences.solve("ohm", {{"I", "2"}, {"R", "4.7"}}, "V", {{"I", "mA"}, {"R", "kΩ"}})
+                     .value("value").toDouble(), 9.4);
+        // An unknown unit is the SI one.
+        QCOMPARE(Sciences::unitFactor("m", "parsec?"), 1.0);
     }
 
     void colorsResistorsByTheirValue() {
@@ -1101,6 +1207,56 @@ private slots:
         const QVariantList rows = amounts.value("rows").toList();
         QCOMPARE(rows.size(), 4);
         QCOMPARE(rows[1].toMap().value("molesText").toString(), QStringLiteral("1.999626"));
+    }
+
+    void knowsThePeriodicTable() {
+        Chemistry chemistry;
+        const QVariantList table = chemistry.elements();
+        QCOMPARE(table.size(), 118);
+        // Every element has its own cell.
+        QSet<QString> cells;
+        for (const QVariant &entry : table) {
+            const QVariantMap map = entry.toMap();
+            cells.insert(QStringLiteral("%1,%2").arg(map.value("row").toInt()).arg(map.value("column").toInt()));
+            QVERIFY(map.value("column").toInt() >= 0 && map.value("column").toInt() < 18);
+        }
+        QCOMPARE(cells.size(), 118);
+
+        const auto element = [&](int z) { return chemistry.element(z); };
+        QCOMPARE(element(26).value("configuration").toString(), QStringLiteral("[Ar] 3d⁶ 4s²"));
+        QCOMPARE(element(29).value("configuration").toString(), QStringLiteral("[Ar] 3d¹⁰ 4s¹"));
+        QCOMPARE(element(24).value("configuration").toString(), QStringLiteral("[Ar] 3d⁵ 4s¹"));
+        QCOMPARE(element(8).value("configuration").toString(), QStringLiteral("[He] 2s² 2p⁴"));
+        QCOMPARE(element(1).value("configuration").toString(), QStringLiteral("1s¹"));
+        QCOMPARE(element(79).value("configuration").toString(), QStringLiteral("[Xe] 4f¹⁴ 5d¹⁰ 6s¹"));
+        QCOMPARE(element(11).value("shells").toString(), QStringLiteral("2, 8, 1"));
+        QCOMPARE(element(26).value("group").toInt(), 8);
+        QCOMPARE(element(26).value("period").toInt(), 4);
+        QCOMPARE(element(26).value("block").toString(), QStringLiteral("d"));
+        QCOMPARE(element(53).value("group").toInt(), 17);
+        QCOMPARE(element(72).value("group").toInt(), 4);
+        QCOMPARE(element(2).value("block").toString(), QStringLiteral("s"));
+        QCOMPARE(element(118).value("group").toInt(), 18);
+        QVERIFY(!chemistry.element(0).value("ok").toBool());
+        QVERIFY(!element(6).value("scene").toList().isEmpty());
+    }
+
+    void findsTheLimitingReactant() {
+        Chemistry chemistry;
+        // 2H₂ + O₂ → 2H₂O with 4 g of hydrogen and 16 g of oxygen: the
+        // oxygen runs out first, making 18 g of water and leaving 2 g of H₂.
+        const QVariantMap result = chemistry.reacting("H2 + O2 = H2O", {{"0", "4"}, {"1", "16"}});
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("limiting").toInt(), 1);
+        const QVariantList rows = result.value("rows").toList();
+        const double runs = 16 / (2 * 15.999);
+        const auto grams = [&](int row, const char *key) {
+            return rows[row].toMap().value(key).toString().remove(',').toDouble();
+        };
+        QVERIFY(qAbs(grams(2, "massText") - runs * 2 * (2 * 1.008 + 15.999)) < 1e-5);
+        QVERIFY(qAbs(grams(0, "leftText") - (4 - runs * 2 * 2 * 1.008)) < 1e-5);
+        QVERIFY(!chemistry.reacting("H2 + O2 = H2O", {}).value("ok").toBool());
+        QVERIFY(!chemistry.reacting("H2 + O2 = H2O", {{"0", "-1"}}).value("ok").toBool());
     }
 
     // Molecules come out in the shapes chemistry predicts.

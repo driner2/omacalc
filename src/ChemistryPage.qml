@@ -23,9 +23,12 @@ Item {
     readonly property var chosen: speciesList.length > 0
         ? speciesList[Math.min(selected, speciesList.length - 1)] : null
     property var detail: ({ ok: false })
-    readonly property var amounts: isReaction && analysis.ok && massField.text.trim() !== ""
-        ? chemistry.amounts(entry.text, Math.min(selected, speciesList.length - 1), massField.text)
-        : ({ ok: false })
+    // Grams typed for each reactant, by index; blank ones are in excess.
+    property var grams: ({ "0": "100" })
+    readonly property var amounts: isReaction && analysis.ok
+        ? chemistry.reacting(entry.text, grams) : ({ ok: false })
+    // Reactions, solutions or the periodic table.
+    property int section: 0
 
     function mixColors(base, tint, amount) {
         return Qt.rgba(
@@ -35,7 +38,19 @@ Item {
     }
     function scaled(pixels) { return Math.max(1, Math.round(pixels * uiScale)); }
     readonly property bool stacked: width < scaled(600) || height > width * 1.1
-    function focusEntry() { entry.input.forceActiveFocus(); }
+    function focusEntry() {
+        if (section === 0)
+            entry.input.forceActiveFocus();
+        else if (section === 1)
+            solutions.focusEntry();
+        else
+            periodic.forceActiveFocus();
+    }
+    function setGrams(index, text) {
+        const next = Object.assign({}, grams);
+        next[String(index)] = text;
+        grams = next;
+    }
 
     function copy(text, key) {
         chemistry.copyText(text);
@@ -79,7 +94,12 @@ Item {
     Settings {
         category: "chemistry"
         property alias entry: entry.text
-        property alias mass: massField.text
+        property alias section: page.section
+        property string gramsJson: "{\"0\": \"100\"}"
+        Component.onCompleted: {
+            try { page.grams = JSON.parse(gramsJson); } catch (e) {}
+        }
+        Component.onDestruction: gramsJson = JSON.stringify(page.grams)
     }
 
     component Card: Rectangle {
@@ -142,8 +162,55 @@ Item {
         }
     }
 
-    GridLayout {
+    ColumnLayout {
         anchors.fill: parent
+        spacing: page.scaled(10)
+
+        // Reactions · Solutions · Periodic table
+        Row {
+            spacing: page.scaled(6)
+            Repeater {
+                model: [qsTr("Reactions"), qsTr("Solutions"), qsTr("Periodic table")]
+                Rectangle {
+                    readonly property bool on: index === page.section
+                    width: sectionText.implicitWidth + page.scaled(24)
+                    height: page.scaled(30)
+                    radius: Math.min(8, height * 0.3)
+                    color: on ? page.mixColors(page.pageColor, page.inkColor, 0.14)
+                              : page.mixColors(page.pageColor, page.inkColor, sectionHit.containsMouse ? 0.08 : 0.03)
+                    border.width: 1
+                    border.color: on ? page.accentColor : page.mixColors(page.pageColor, page.inkColor, 0.16)
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: modelData
+                    Text {
+                        id: sectionText
+                        anchors.centerIn: parent
+                        text: modelData
+                        color: page.inkColor
+                        font.family: "iA Writer Mono S"
+                        font.pixelSize: page.scaled(13)
+                        font.bold: parent.on
+                    }
+                    MouseArea {
+                        id: sectionHit
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            page.section = index;
+                            Qt.callLater(page.focusEntry);
+                        }
+                    }
+                }
+            }
+        }
+
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: page.section
+
+    GridLayout {
         columns: page.stacked ? 1 : 2
         columnSpacing: page.scaled(14)
         rowSpacing: page.scaled(12)
@@ -185,7 +252,9 @@ Item {
                     inkColor: page.inkColor
                     accentColor: page.accentColor
                     fontPixelSize: page.scaled(16)
-                    onTextChanged: page.selected = 0
+                    onTextChanged: {
+                        page.selected = 0;
+                    }
                     Keys.onEscapePressed: text = ""
                 }
 
@@ -327,53 +396,84 @@ Item {
 
                 Card {
                     visible: page.isReaction && page.analysis.ok
-                    title: qsTr("How much reacts")
+                    title: qsTr("How much reacts: give the grams of one or more reactants")
 
-                    Item {
-                        width: parent.width
-                        height: massField.implicitHeight
-                        ExpressionField {
-                            id: massField
-                            width: parent.width
-                            label: qsTr("Mass of %1, g").arg(page.chosen ? page.chosen.formula : "")
-                            text: "100"
-                            placeholder: "100"
-                            pageColor: page.pageColor
-                            inkColor: page.inkColor
-                            accentColor: page.accentColor
-                            fontPixelSize: page.scaled(15)
-                        }
-                    }
-
+                    // One field per reactant; the one that runs out first
+                    // limits the rest.
                     Repeater {
-                        model: page.amounts.ok ? page.amounts.rows : []
+                        model: page.isReaction && page.analysis.ok ? page.speciesList : []
                         Item {
+                            readonly property var row: page.amounts.ok ? page.amounts.rows[index] : null
+                            readonly property bool reactant: modelData.side === 0
                             width: parent.width
-                            height: page.scaled(24)
+                            height: reactant ? gramsField.implicitHeight : page.scaled(26)
+
+                            ExpressionField {
+                                id: gramsField
+                                visible: parent.reactant
+                                width: parent.width * 0.42
+                                label: modelData.formula + ", g"
+                                placeholder: "—"
+                                error: page.amounts.errors && page.amounts.errors[String(index)] !== undefined
+                                    ? page.amounts.errors[String(index)] : ""
+                                pageColor: page.pageColor
+                                inkColor: page.inkColor
+                                accentColor: page.accentColor
+                                fontPixelSize: page.scaled(14)
+                                Component.onCompleted: text = page.grams[String(index)] || ""
+                                onTextChanged: if (text !== (page.grams[String(index)] || "")) page.setGrams(index, text)
+                            }
                             Text {
+                                visible: !parent.reactant
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width * 0.34
-                                text: (modelData.side === 1 ? "→ " : "") + modelData.formula
-                                elide: Text.ElideRight
+                                text: "→ " + modelData.formula
                                 color: page.inkColor
                                 font.family: "iA Writer Mono S"
                                 font.pixelSize: page.scaled(13)
-                                font.bold: index === Math.min(page.selected, page.speciesList.length - 1)
+                                font.bold: true
                             }
-                            Text {
+                            Column {
                                 anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width * 0.64
-                                horizontalAlignment: Text.AlignRight
-                                text: modelData.massText + " g · " + modelData.molesText + " " + qsTr("mol")
-                                color: page.mixColors(page.pageColor, page.inkColor, 0.8)
-                                fontSizeMode: Text.HorizontalFit
-                                minimumPixelSize: page.scaled(9)
-                                font.family: "iA Writer Mono S"
-                                font.pixelSize: page.scaled(13)
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: parent.reactant ? page.scaled(6) : 0
+                                width: parent.width * 0.55
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignRight
+                                    visible: parent.parent.row !== null
+                                    text: parent.parent.row ? parent.parent.row.massText + " g · " + parent.parent.row.molesText
+                                                              + " " + qsTr("mol") : ""
+                                    color: page.inkColor
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: page.scaled(9)
+                                    font.family: "iA Writer Mono S"
+                                    font.pixelSize: page.scaled(13)
+                                }
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignRight
+                                    visible: parent.parent.row !== null
+                                             && (parent.parent.row.limiting || parent.parent.row.leftText !== undefined)
+                                    text: !parent.parent.row ? ""
+                                        : parent.parent.row.limiting ? qsTr("limiting: runs out first")
+                                        : qsTr("%1 g left over").arg(parent.parent.row.leftText)
+                                    color: parent.parent.row && parent.parent.row.limiting ? "#e0b36c"
+                                                                                           : page.mixColors(page.pageColor, page.inkColor, 0.55)
+                                    font.family: "iA Writer Mono S"
+                                    font.pixelSize: page.scaled(11)
+                                }
                             }
                         }
+                    }
+                    Text {
+                        width: parent.width
+                        visible: !page.amounts.ok && (page.amounts.error || "") !== ""
+                        text: page.amounts.error || ""
+                        wrapMode: Text.Wrap
+                        color: page.mixColors(page.pageColor, page.inkColor, 0.55)
+                        font.family: "iA Writer Mono S"
+                        font.pixelSize: page.scaled(12)
                     }
                 }
 
@@ -402,6 +502,26 @@ Item {
             pageColor: page.pageColor
             inkColor: page.inkColor
             fontPixelSize: page.scaled(12)
+        }
+    }
+
+            FormulaPage {
+                id: solutions
+                objectName: "solutionsPage"
+                field: "chemistry"
+                pageColor: page.pageColor
+                inkColor: page.inkColor
+                accentColor: page.accentColor
+                uiScale: page.uiScale
+            }
+
+            PeriodicTable {
+                id: periodic
+                pageColor: page.pageColor
+                inkColor: page.inkColor
+                accentColor: page.accentColor
+                uiScale: page.uiScale
+            }
         }
     }
 }

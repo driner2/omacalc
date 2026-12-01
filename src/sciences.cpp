@@ -1,9 +1,12 @@
 #include "sciences.h"
 
 #include "backend.h"
+#include "chemistry.h"
 #include "expression.h"
+#include "formulasteps.h"
 
 #include <QClipboard>
+#include <QColor>
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QHash>
@@ -481,6 +484,116 @@ const std::vector<Calculator> &catalog() {
             {"vs", "V₂", N("Secondary voltage"), "V", "12", P}, {"vp", "V₁", N("Primary voltage"), "V", "230", P},
             {"ns", "N₂", N("Secondary turns"), "", "60", P}, {"np", "N₁", N("Primary turns"), "", "1150", P}},
          {{"k", N("Turns ratio N₁ : N₂"), "", "np/ns"}}},
+
+        // ---- Physics: heat and thermodynamics ----
+        {"idealgas", "physics", N("Heat and thermodynamics"), N("Ideal gas law"), "P·V = n·R·T",
+         "P*V = n*8.314462618*T", "P", {
+            {"P", "P", N("Pressure"), "Pa", "101325", P}, {"V", "V", N("Volume"), "m³", "0.0224", P},
+            {"n", "n", N("Amount of gas"), "mol", "1", P}, {"T", "T", N("Temperature"), "K", "273.15", P}},
+         {{"t", N("Temperature"), "°C", "T - 273.15"}, {"N", N("Molecules"), "", "n*6.02214076*10^23"}}, true},
+        {"heat", "physics", N("Heat and thermodynamics"), N("Heating"), "Q = m·c·ΔT", "Q = m*c*dT", "Q", {
+            {"Q", "Q", N("Heat"), "J", "41840", S}, {"m", "m", N("Mass"), "kg", "1", P},
+            {"c", "c", N("Specific heat"), "J/(kg·K)", "4184", P}, {"dT", "ΔT", N("Temperature change"), "K", "10", S}},
+         {{"kcal", N("Heat"), "kcal", "m*c*dT/4184"}}, true},
+        {"latent", "physics", N("Heat and thermodynamics"), N("Melting and boiling"), "Q = m·L", "Q = m*Lh", "Q", {
+            {"Q", "Q", N("Heat"), "J", "334000", P}, {"m", "m", N("Mass"), "kg", "1", P},
+            {"Lh", "L", N("Specific latent heat"), "J/kg", "334000", P}},
+         {}, true},
+        {"expansion", "physics", N("Heat and thermodynamics"), N("Thermal expansion"), "ΔL = α·L₀·ΔT",
+         "dL = al*Lz*dT", "dL", {
+            {"dL", "ΔL", N("Change in length"), "m", "0.0012", S}, {"al", "α", N("Expansion coefficient"), "1/K", "1.2*10^(-5)", P},
+            {"Lz", "L₀", N("Original length"), "m", "10", P}, {"dT", "ΔT", N("Temperature change"), "K", "10", S}},
+         {}, true},
+        {"carnot", "physics", N("Heat and thermodynamics"), N("Carnot efficiency"), "η = 1 − T_c / T_h",
+         "eff = 1 - tc/th", "eff", {
+            {"eff", "η", N("Efficiency"), "", "0.4", P}, {"tc", "T_c", N("Cold side temperature"), "K", "300", P},
+            {"th", "T_h", N("Hot side temperature"), "K", "500", P}},
+         {{"pc", N("Efficiency"), "%", "(1 - tc/th)*100"}}, true},
+        {"radiation", "physics", N("Heat and thermodynamics"), N("Thermal radiation (Stefan–Boltzmann)"),
+         "P = σ·A·T⁴", "P = 5.670374419*10^(-8)*A*T^4", "P", {
+            {"P", "P", N("Radiated power"), "W", "459", P}, {"A", "A", N("Surface area"), "m²", "1", P},
+            {"T", "T", N("Temperature"), "K", "300", P}},
+         {{"lam", N("Peak wavelength (Wien)"), "m", "2.897771955*10^(-3)/T"}}, true},
+
+        // ---- Physics: waves and sound ----
+        {"wave", "physics", N("Waves and sound"), N("Wave speed"), "v = f·λ", "v = f*lam", "v", {
+            {"v", "v", N("Wave speed"), "m/s", "343", P}, {"f", "f", N("Frequency"), "Hz", "440", P},
+            {"lam", "λ", N("Wavelength"), "m", "0.78", P}},
+         {{"T", N("Period"), "s", "1/f"}}, true},
+        {"doppler", "physics", N("Waves and sound"), N("Doppler effect"), "f′ = f·(c + v_o) / (c − v_s)",
+         "fo = f*(c + vo)/(c - vs)", "fo", {
+            {"fo", "f′", N("Frequency heard"), "Hz", "480", P}, {"f", "f", N("Frequency sent"), "Hz", "440", P},
+            {"c", "c", N("Speed of sound"), "m/s", "343", P}, {"vo", "v_o", N("Listener's speed toward the source"), "m/s", "0", S},
+            {"vs", "v_s", N("Source's speed toward the listener"), "m/s", "30", S}},
+         {}, true},
+        {"soundlevel", "physics", N("Waves and sound"), N("Sound level"), "L = 10·lg(I / I₀)",
+         "L = 10*lg(I/10^(-12))", "L", {
+            {"L", "L", N("Sound level"), "dB", "60", S}, {"I", "I", N("Intensity"), "W/m²", "10^(-6)", P}},
+         {}, true},
+        {"string", "physics", N("Waves and sound"), N("Vibrating string"), "f = n·v / (2L)", "f = n*v/(2*L)", "f", {
+            {"f", "f", N("Frequency"), "Hz", "110", P}, {"n", "n", N("Harmonic"), "", "1", P},
+            {"v", "v", N("Wave speed on the string"), "m/s", "143", P}, {"L", "L", N("String length"), "m", "0.65", P}},
+         {}, true},
+
+        // ---- Physics: more oscillation ----
+        {"hooke", "physics", N("Rotation and oscillation"), N("Hooke's law"), "F = k·x", "F = k*x", "F", {
+            {"F", "F", N("Spring force"), "N", "20", S}, {"k", "k", N("Spring constant"), "N/m", "200", P},
+            {"x", "x", N("Stretch"), "m", "0.1", S}},
+         {{"E", N("Energy stored"), "J", "0.5*k*x^2"}}, true},
+        {"spring", "physics", N("Rotation and oscillation"), N("Mass on a spring"), "T = 2π√(m / k)",
+         "T = 2*pi*sqrt(m/k)", "T", {
+            {"T", "T", N("Period"), "s", "0.44", P}, {"m", "m", N("Mass"), "kg", "1", P},
+            {"k", "k", N("Spring constant"), "N/m", "200", P}},
+         {{"f", N("Frequency"), "Hz", "sqrt(k/m)/(2*pi)"}}, true},
+
+        // ---- Physics: nuclear ----
+        {"halflife", "physics", N("Nuclear physics"), N("Radioactive decay"), "N = N₀·(½)^(t / T½)",
+         "Nr = Nz*0.5^(t/hl)", "Nr", {
+            {"Nr", "N", N("Nuclei left"), "", "250", P}, {"Nz", "N₀", N("Nuclei at the start"), "", "1000", P},
+            {"t", "t", N("Time"), "s", "2", P}, {"hl", "T½", N("Half-life"), "s", "1", P}},
+         {{"pc", N("Share left"), "%", "0.5^(t/hl)*100"}}, true},
+        {"activity", "physics", N("Nuclear physics"), N("Activity"), "A = ln 2 · N / T½", "A = ln(2)*Nn/hl", "A", {
+            {"A", "A", N("Activity"), "Bq", "6931", P}, {"Nn", "N", N("Nuclei"), "", "10^7", P},
+            {"hl", "T½", N("Half-life"), "s", "1000", P}},
+         {{"Ci", N("Activity"), "Ci", "ln(2)*Nn/hl/3.7/10^10"}}, true},
+        {"decayconst", "physics", N("Nuclear physics"), N("Decay constant"), "λ = ln 2 / T½", "lam = ln(2)/hl", "lam", {
+            {"lam", "λ", N("Decay constant"), "1/s", "0.000693", P}, {"hl", "T½", N("Half-life"), "s", "1000", P}},
+         {{"τ", N("Mean lifetime"), "s", "hl/ln(2)"}}, true},
+
+        // ---- Chemistry: amounts, solutions, acids and gases ----
+        {"moles", "chemistry", N("Amount of substance"), N("Moles from mass"), "n = m / M", "n = m/mm", "n", {
+            {"n", "n", N("Amount"), "mol", "0.5", P}, {"m", "m", N("Mass"), "g", "9.0075", P},
+            {"mm", "M", N("Molar mass (number or formula, e.g. H2O)"), "g/mol", "H2O", P}},
+         {{"N", N("Particles"), "", "n*6.02214076*10^23"}}},
+        {"gasvolume", "chemistry", N("Amount of substance"), N("Gas volume at 0 °C and 1 atm"), "V = n·V_m",
+         "V = n*22.414", "V", {
+            {"V", "V", N("Volume"), "L", "22.414", P}, {"n", "n", N("Amount"), "mol", "1", P}},
+         {}},
+        {"molarity", "chemistry", N("Solutions"), N("Molar concentration"), "c = n / V", "c = n/V", "c", {
+            {"c", "c", N("Concentration"), "mol/L", "0.5", P}, {"n", "n", N("Amount of solute"), "mol", "0.25", P},
+            {"V", "V", N("Volume of solution"), "L", "0.5", P}},
+         {}},
+        {"massmolarity", "chemistry", N("Solutions"), N("Concentration from mass"), "c = m / (M·V)",
+         "c = m/(mm*V)", "c", {
+            {"c", "c", N("Concentration"), "mol/L", "0.5", P}, {"m", "m", N("Mass of solute"), "g", "29.22", P},
+            {"mm", "M", N("Molar mass (number or formula, e.g. H2O)"), "g/mol", "NaCl", P},
+            {"V", "V", N("Volume of solution"), "L", "1", P}},
+         {}},
+        {"dilution", "chemistry", N("Solutions"), N("Dilution"), "c₁·V₁ = c₂·V₂", "ca*va = cb*vb", "vb", {
+            {"ca", "c₁", N("Starting concentration"), "mol/L", "2", P}, {"va", "V₁", N("Starting volume"), "L", "0.1", P},
+            {"cb", "c₂", N("Final concentration"), "mol/L", "0.5", P}, {"vb", "V₂", N("Final volume"), "L", "0.4", P}},
+         {{"w", N("Water to add"), "L", "ca*va/cb - va"}}},
+        {"masspercent", "chemistry", N("Solutions"), N("Mass percentage"), "w = m_s / (m_s + m_w) · 100",
+         "w = ms/(ms + mw)*100", "w", {
+            {"w", "w", N("Mass percentage"), "%", "10", P}, {"ms", "m_s", N("Mass of solute"), "g", "10", P},
+            {"mw", "m_w", N("Mass of solvent"), "g", "90", P}},
+         {}},
+        {"ph", "chemistry", N("Acids and bases"), N("pH from H⁺"), "pH = −lg[H⁺]", "pH = -lg(H)", "pH", {
+            {"pH", "pH", N("pH"), "", "3", S}, {"H", "[H⁺]", N("Concentration of H⁺"), "mol/L", "0.001", P}},
+         {{"pOH", N("pOH"), "", "14 + lg(H)"}, {"[OH⁻]", N("Concentration of OH⁻"), "mol/L", "10^(-14)/H"}}},
+        {"poh", "chemistry", N("Acids and bases"), N("pH and pOH"), "pH + pOH = 14", "pH + pOH = 14", "pOH", {
+            {"pH", "pH", N("pH"), "", "3", S}, {"pOH", "pOH", N("pOH"), "", "11", S}},
+         {{"[H⁺]", N("Concentration of H⁺"), "mol/L", "10^(-pH)"}, {"[OH⁻]", N("Concentration of OH⁻"), "mol/L", "10^(-pOH)"}}},
 
         // ---- Physics: relativity, light and sound ----
         {"emc", "physics", N("Relativity, light and sound"), N("Mass–energy equivalence"), "E = mc²",
@@ -1244,8 +1357,314 @@ bool electricScene(Scene &s, const QString &id, const QVariantMap &v, double pha
     return false;
 }
 
+// A deterministic scatter in [0, 1), so particles sit still between frames.
+double scatter(int i, double salt) {
+    const double x = std::sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+    return x - std::floor(x);
+}
+
+void flame(Scene &s, double x, double y, double z, double phase) {
+    const double flicker = 0.08 * std::sin(2 * pi * phase * 5);
+    s.cylinder(v3(x, y, z), v3(x, y + 0.7 + flicker, z), 0.25, "#ff7a1a", 0.85, 0);
+    s.cylinder(v3(x, y, z), v3(x, y + 0.45 - flicker, z), 0.14, "#ffd23f", 0.95, 0);
+}
+
+bool thermalScene(Scene &s, const QString &id, const QVariantMap &v, double phase) {
+    const QString main = s.accent();
+    if (id == QLatin1String("idealgas")) {
+        // A gas in a cylinder under a piston; the hotter, the faster.
+        const double T = std::clamp(number(v, "T", 273), 1.0, 5000.0);
+        const double height = 2.2;
+        s.cylinder(v3(0, 0, 0), v3(0, 3, 0), 1.1, grey, 0.22);
+        s.cylinder(v3(0, height, 0), v3(0, height + 0.15, 0), 1.08, main);
+        s.cylinder(v3(0, height + 0.15, 0), v3(0, 3.6, 0), 0.08, grey);
+        const double speed = std::sqrt(T / 273);
+        for (int i = 0; i < 26; ++i) {
+            const double a = 2 * pi * scatter(i, 1) + phase * 2 * pi * speed * (i % 2 ? 1 : -1);
+            const double r = 0.85 * std::sqrt(scatter(i, 2));
+            const double y = 0.1 + (height - 0.2) * std::fabs(std::sin(scatter(i, 3) * 6 + phase * 2 * pi * speed));
+            s.dot(r * std::cos(a), y, r * std::sin(a), 0.07, i % 3 ? red : amber);
+        }
+        s.label(v3(0, 3.8, 0), QStringLiteral("P"));
+        s.label(v3(1.5, 1.1, 0), QStringLiteral("V, T"));
+        return true;
+    }
+    if (id == QLatin1String("heat") || id == QLatin1String("latent")) {
+        // A pan on a flame: water warming, or an ice cube melting.
+        s.cylinder(v3(0, 0.6, 0), v3(0, 1.8, 0), 1.0, grey, 0.35);
+        s.cylinder(v3(0, 0.6, 0), v3(0, 0.62, 0), 1.0, grey);
+        flame(s, -0.4, -0.3, 0, phase);
+        flame(s, 0.4, -0.3, 0.1, phase + 0.3);
+        flame(s, 0, -0.3, -0.3, phase + 0.6);
+        if (id == QLatin1String("heat")) {
+            const double warm = 0.5 + 0.5 * std::sin(2 * pi * phase);
+            s.cylinder(v3(0, 0.62, 0), v3(0, 1.5, 0), 0.97,
+                       warm > 0.5 ? QStringLiteral("#6f9fe0") : QStringLiteral("#4f8fd6"), 0.55);
+            s.cylinder(v3(0.6, 0.8, 0), v3(0.6, 2.6, 0), 0.05, "#f2f2f2", 0.8);
+            s.cylinder(v3(0.6, 0.8, 0), v3(0.6, 1.2 + 1.2 * warm, 0), 0.03, red);
+            s.label(v3(0.95, 2.4, 0), QStringLiteral("ΔT"));
+        } else {
+            const double size = 0.9 * (1 - 0.7 * phase);
+            s.cylinder(v3(0, 0.62, 0), v3(0, 0.62 + 0.3 * phase, 0), 0.97, water, 0.5);
+            s.box(0, 0.62 + size / 2 + 0.3 * phase, 0, size, size, size, "#d8f0ff", 0, 0.85);
+            s.label(v3(0, 2.1, 0), QStringLiteral("m · L"));
+        }
+        s.label(v3(-1.4, 1.2, 0), QStringLiteral("Q"));
+        return true;
+    }
+    if (id == QLatin1String("expansion")) {
+        const double grow = 1 + 0.08 * (0.5 + 0.5 * std::sin(2 * pi * phase));
+        s.box(0, 0.6, 0, 4 * grow, 0.3, 0.3, "#c0c6cc");
+        s.box(0, 0.6, 0, 4, 0.3, 0.3, "#ffffff", 0, 0.15);
+        for (int i = -1; i <= 1; ++i)
+            flame(s, i * 1.2, -0.3, 0, phase + i * 0.3);
+        measure(s, v3(-2, 1.1, 0), v3(2, 1.1, 0), QStringLiteral("L₀"));
+        s.label(v3(2 * grow + 0.3, 0.6, 0), QStringLiteral("ΔL"));
+        return true;
+    }
+    if (id == QLatin1String("carnot")) {
+        s.box(-2.4, 0, 0, 1.2, 1.6, 1.2, red);
+        s.box(2.4, 0, 0, 1.2, 1.6, 1.2, blue);
+        s.label(v3(-2.4, 1.1, 0), QStringLiteral("T_h"), red);
+        s.label(v3(2.4, 1.1, 0), QStringLiteral("T_c"), blue);
+        // The engine: a wheel turning.
+        const double a = 2 * pi * phase;
+        s.cylinder(v3(0, 0, -0.2), v3(0, 0, 0.2), 0.7, main);
+        s.cylinder(v3(0, 0, 0.21), v3(0.6 * std::cos(a), 0.6 * std::sin(a), 0.21), 0.05, "#ffffff");
+        s.arrow(v3(-1.7, 0, 0), v3(-0.8, 0, 0), red);
+        s.label(v3(-1.25, 0.3, 0), QStringLiteral("Q_h"), red);
+        s.arrow(v3(0.8, 0, 0), v3(1.7, 0, 0), blue);
+        s.label(v3(1.25, 0.3, 0), QStringLiteral("Q_c"), blue);
+        s.arrow(v3(0, -0.8, 0), v3(0, -1.8, 0), green);
+        s.label(v3(0.3, -1.4, 0), QStringLiteral("W"), green);
+        return true;
+    }
+    if (id == QLatin1String("radiation")) {
+        const double T = std::clamp(number(v, "T", 300), 1.0, 30000.0);
+        // Red when warm, white when very hot.
+        const QString colour = T < 800 ? QStringLiteral("#7a3b2e") : T < 1500 ? QStringLiteral("#e0502a")
+            : T < 3000 ? QStringLiteral("#ffb347") : QStringLiteral("#fff4d6");
+        s.sphere(0, 0, 0, 0.9, colour);
+        s.sphere(0, 0, 0, 1.1 + 0.05 * std::sin(2 * pi * phase), colour, 0.2);
+        const int n = 14;
+        for (int i = 0; i < n; ++i) {
+            const double y = 1 - 2 * (i + 0.5) / n, r = std::sqrt(1 - y * y), a = i * 2.39996;
+            const double out = 1.3 + 0.5 * phase;
+            s.arrow(v3(r * std::cos(a) * 1.2, y * 1.2, r * std::sin(a) * 1.2),
+                    v3(r * std::cos(a) * (out + 0.6), y * (out + 0.6), r * std::sin(a) * (out + 0.6)), amber, 0.02);
+        }
+        s.label(v3(0, 1.4, 0.9), QStringLiteral("T"));
+        return true;
+    }
+    return false;
+}
+
+bool waveScene(Scene &s, const QString &id, const QVariantMap &v, double phase) {
+    const QString main = s.accent();
+    if (id == QLatin1String("wave")) {
+        std::vector<Point> points;
+        for (int i = 0; i <= 120; ++i) {
+            const double x = -4 + 8.0 * i / 120;
+            points.push_back({x, 0.8 * std::sin(2 * pi * (x / 2.5 - phase)), 0});
+        }
+        s.tube(points, 0.05, main);
+        s.line(v3(-4, 0, 0), v3(4, 0, 0), QString(), true, 1);
+        // One wavelength between two crests.
+        const double crest = 2.5 * (0.25 + phase) - 2.5;
+        measure(s, v3(crest, 1.1, 0), v3(crest + 2.5, 1.1, 0), QStringLiteral("λ"));
+        s.arrow(v3(2.5, -1.3, 0), v3(3.7, -1.3, 0), green);
+        s.label(v3(3.1, -1.0, 0), QStringLiteral("v"), green);
+        return true;
+    }
+    if (id == QLatin1String("doppler")) {
+        // Fronts sent from where the source was: crowded ahead, spread behind.
+        const double speed = std::clamp(number(v, "vs", 30) / std::max(1.0, number(v, "c", 343)), -0.8, 0.8);
+        const double x = -1.5 + 3 * phase * speed / std::max(0.1, std::fabs(speed)) * (speed != 0 ? 1 : 0);
+        for (int k = 1; k <= 5; ++k) {
+            const double age = k * 0.6;
+            const double from = x - speed * age * 1.6;
+            s.polyline(ring({from, 0, 0}, age * 1.6), main, true);
+        }
+        s.sphere(x, 0, 0, 0.18, amber);
+        s.arrow(v3(x, 0.4, 0), v3(x + (speed >= 0 ? 0.8 : -0.8), 0.4, 0), green);
+        s.label(v3(x, 0.75, 0), QStringLiteral("v_s"), green);
+        s.cylinder(v3(5, -0.5, 0), v3(5, 0.3, 0), 0.12, grey);
+        s.sphere(5, 0.45, 0, 0.16, grey);
+        s.label(v3(5, 0.9, 0), QStringLiteral("f′"));
+        return true;
+    }
+    if (id == QLatin1String("soundlevel")) {
+        s.box(-2, 0, 0, 0.8, 1.4, 1.2, "#3b4048");
+        s.cylinder(v3(-1.6, 0, 0), v3(-1.3, 0, 0), 0.5, grey, 1, 0.25);
+        for (int k = 0; k < 4; ++k) {
+            const double r = 0.6 + std::fmod(phase + k * 0.25, 1.0) * 3.4;
+            std::vector<Point> arc;
+            for (int i = -10; i <= 10; ++i) {
+                const double a = i * 0.07;
+                arc.push_back({-1.3 + r * std::cos(a), r * std::sin(a), 0});
+            }
+            s.polyline(arc, main);
+        }
+        s.label(v3(1.8, 1.2, 0), QStringLiteral("dB"));
+        return true;
+    }
+    if (id == QLatin1String("string")) {
+        const int n = std::clamp(int(std::lround(number(v, "n", 1))), 1, 8);
+        s.box(-3, 0, 0, 0.2, 1.2, 0.6, grey);
+        s.box(3, 0, 0, 0.2, 1.2, 0.6, grey);
+        const double swing = 0.6 * std::cos(2 * pi * phase * 2);
+        std::vector<Point> points;
+        for (int i = 0; i <= 120; ++i) {
+            const double x = -3 + 6.0 * i / 120;
+            points.push_back({x, swing * std::sin(n * pi * (x + 3) / 6), 0});
+        }
+        s.tube(points, 0.035, main);
+        measure(s, v3(-3, -1, 0), v3(3, -1, 0), QStringLiteral("L"));
+        s.label(v3(0, 1, 0), QStringLiteral("n = %1").arg(n));
+        return true;
+    }
+    if (id == QLatin1String("hooke") || id == QLatin1String("spring")) {
+        // A mass bobbing on a spring hung from a beam.
+        const double stretch = id == QLatin1String("spring") ? 0.5 * std::sin(2 * pi * phase) : 0.4 * phase;
+        const double top = 2.5, length = 2 + stretch;
+        s.box(0, top + 0.1, 0, 2, 0.2, 0.8, grey);
+        std::vector<Point> coil = helix({0, top - length / 2, 0}, 1, 0.3, length, 10);
+        s.tube(coil, 0.035, "#c7ccd1");
+        s.box(0, top - length - 0.35, 0, 0.7, 0.7, 0.7, main);
+        if (id == QLatin1String("hooke")) {
+            s.arrow(v3(0.6, top - length - 0.35, 0), v3(0.6, top - length + 0.6, 0), red);
+            s.label(v3(0.9, top - length + 0.2, 0), QStringLiteral("F"), red);
+            measure(s, v3(-0.8, top - 2, 0), v3(-0.8, top - length, 0), QStringLiteral("x"));
+        } else {
+            s.label(v3(0.6, top - 1, 0), QStringLiteral("k"));
+            s.label(v3(0.6, top - length - 0.35, 0.4), QStringLiteral("m"));
+        }
+        s.line(v3(-1, top - 2.35, 0), v3(1, top - 2.35, 0), QString(), true, 1);
+        return true;
+    }
+    return false;
+}
+
+bool nuclearScene(Scene &s, const QString &id, const QVariantMap &v, double phase) {
+    if (id != QLatin1String("halflife") && id != QLatin1String("activity") && id != QLatin1String("decayconst"))
+        return false;
+    Q_UNUSED(v);
+    // A sample of 100 nuclei: over three half-lives, half, then half of
+    // the rest, change colour; those just decayed send out a particle.
+    const double halfLives = phase * 3;
+    const double left = std::pow(0.5, halfLives);
+    for (int i = 0; i < 100; ++i) {
+        const double x = (i % 10) * 0.45 - 2.0, z = (i / 10) * 0.45 - 2.0;
+        const bool decayed = scatter(i, 5) > left;
+        s.dot(x, 0, z, 0.15, decayed ? QStringLiteral("#59606b") : QStringLiteral("#7fd36b"));
+        const double since = (scatter(i, 5) - left);
+        if (decayed && since < 0.05)
+            s.arrow(v3(x, 0.2, z), v3(x, 0.2 + since * 30, z), amber, 0.02);
+    }
+    s.label(v3(0, 1.4, 0), QStringLiteral("t = %1·T½").arg(Sciences::formatScience(std::round(halfLives * 10) / 10)));
+    s.label(v3(0, 1.0, 0), QStringLiteral("N = %1%·N₀").arg(Sciences::formatScience(std::round(left * 100))));
+    return true;
+}
+
+// The colour universal indicator turns at this pH.
+QString indicatorColor(double pH) {
+    static const std::vector<std::pair<double, QColor>> stops = {
+        {0, QColor("#d7263d")}, {3, QColor("#f0782a")}, {5, QColor("#f2d02b")}, {7, QColor("#3fae49")},
+        {9, QColor("#2f9e9e")}, {11, QColor("#2f6fd6")}, {14, QColor("#6b3fa0")},
+    };
+    pH = std::clamp(pH, 0.0, 14.0);
+    for (size_t i = 1; i < stops.size(); ++i) {
+        if (pH <= stops[i].first) {
+            const double t = (pH - stops[i - 1].first) / (stops[i].first - stops[i - 1].first);
+            const QColor &a = stops[i - 1].second, &b = stops[i].second;
+            return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t,
+                                    a.blueF() + (b.blueF() - a.blueF()) * t).name();
+        }
+    }
+    return stops.back().second.name();
+}
+
+// A beaker with this much liquid in it, from 0 to 1.
+void beaker(Scene &s, double x, double fill, const QString &liquid, double width = 1.1) {
+    s.cylinder(v3(x, 0, 0), v3(x, 2.4, 0), width, "#dfe6ee", 0.18);
+    s.cylinder(v3(x, 0, 0), v3(x, 0.03, 0), width, "#dfe6ee", 0.5);
+    s.cylinder(v3(x, 0.03, 0), v3(x, 0.03 + 2.2 * std::clamp(fill, 0.02, 1.0), 0), width * 0.96, liquid, 0.6);
+    for (int i = 1; i <= 4; ++i)
+        s.line(v3(x + width * 0.7, 0.45 * i, width * 0.71), v3(x + width * 0.95, 0.45 * i, width * 0.3), "#dfe6ee", false, 1);
+}
+
+void chemistryScene(Scene &s, const QString &id, const QVariantMap &v, double phase) {
+    const QString main = s.accent();
+    if (id == QLatin1String("ph") || id == QLatin1String("poh")) {
+        const double pH = id == QLatin1String("ph") ? number(v, "pH", 3) : 14 - number(v, "pOH", 11);
+        beaker(s, 0, 0.6, indicatorColor(pH));
+        // The indicator scale, with a marker at this pH.
+        for (int i = 0; i <= 14; ++i)
+            s.box(-2.8 + i * 0.4, -0.6, 1.4, 0.38, 0.1, 0.4, indicatorColor(i));
+        s.arrow(v3(-2.8 + std::clamp(pH, 0.0, 14.0) * 0.4, -0.1, 1.4), v3(-2.8 + std::clamp(pH, 0.0, 14.0) * 0.4, -0.5, 1.4),
+                "#ffffff", 0.03);
+        s.label(v3(-2.8, -0.9, 1.4), QStringLiteral("0"));
+        s.label(v3(0, -0.9, 1.4), QStringLiteral("7"));
+        s.label(v3(2.8, -0.9, 1.4), QStringLiteral("14"));
+        s.label(v3(0, 2.8, 0), QStringLiteral("pH = %1").arg(Sciences::formatScience(std::round(pH * 100) / 100)));
+        return;
+    }
+    if (id == QLatin1String("dilution")) {
+        const double va = std::max(1e-9, number(v, "va", 0.1)), vb = std::max(va, number(v, "vb", 0.4));
+        const double strong = std::clamp(number(v, "cb", 0.5) / std::max(1e-12, number(v, "ca", 2)), 0.05, 1.0);
+        beaker(s, -1.6, 0.9 * va / vb, "#c0392b", 0.9);
+        const QColor weak = QColor::fromRgbF(0.75 + 0.2 * (1 - strong), 0.24 + 0.6 * (1 - strong), 0.17 + 0.6 * (1 - strong));
+        beaker(s, 1.6, 0.9, weak.name(), 0.9);
+        s.arrow(v3(-0.5, 1.4, 0), v3(0.5, 1.4, 0), main);
+        s.label(v3(-1.6, 2.8, 0), QStringLiteral("c₁, V₁"));
+        s.label(v3(1.6, 2.8, 0), QStringLiteral("c₂, V₂"));
+        return;
+    }
+    if (id == QLatin1String("molarity") || id == QLatin1String("massmolarity") || id == QLatin1String("masspercent")) {
+        beaker(s, 0, 0.65, "#4f8fd6");
+        // Solute particles drifting in the water.
+        for (int i = 0; i < 24; ++i) {
+            const double a = 2 * pi * (std::sin(i * 12.9898) * 0.5 + 0.5) + phase * 2 * pi * (i % 2 ? 0.3 : -0.3);
+            const double r = 0.8 * std::sqrt(std::fabs(std::sin(i * 78.233)));
+            const double y = 0.2 + 1.1 * std::fabs(std::sin(i * 3.7 + phase * 2 * pi * 0.5));
+            s.dot(r * std::cos(a), y, r * std::sin(a), 0.07, "#ffffff");
+        }
+        s.label(v3(0, 2.8, 0), id == QLatin1String("masspercent") ? QStringLiteral("w") : QStringLiteral("c"));
+        return;
+    }
+    if (id == QLatin1String("moles")) {
+        // A heap of molecules: each sphere one of very many.
+        int k = 0;
+        for (int layer = 0; layer < 4; ++layer) {
+            const int side = 4 - layer;
+            for (int i = 0; i < side; ++i) {
+                for (int j = 0; j < side; ++j) {
+                    const double x = (i - (side - 1) / 2.0) * 0.5, z = (j - (side - 1) / 2.0) * 0.5;
+                    s.sphere(x, 0.25 + layer * 0.42, z, 0.24, k++ % 3 ? main : QStringLiteral("#f0403a"), 1, 6);
+                }
+            }
+        }
+        s.label(v3(0, 2.2, 0), QStringLiteral("n = m / M"));
+        return;
+    }
+    if (id == QLatin1String("gasvolume")) {
+        const double grow = 1 + 0.05 * std::sin(2 * pi * phase);
+        s.sphere(0, 1.6, 0, 1.2 * grow, "#7fc8a9", 0.55);
+        s.cylinder(v3(0, 0.35, 0), v3(0, 0.45, 0), 0.12, "#7fc8a9");
+        s.line(v3(0, 0.35, 0), v3(0.3, -1, 0), grey, false, 1.2);
+        for (int i = 0; i < 18; ++i) {
+            const double a = i * 2.39996 + phase * 2 * pi;
+            const double y = 1 - 2 * (i + 0.5) / 18, r = std::sqrt(1 - y * y) * 0.8;
+            s.dot(r * std::cos(a), 1.6 + y * 0.8, r * std::sin(a), 0.06, "#ffffff");
+        }
+        s.label(v3(0, 3.1, 0), QStringLiteral("22.4 L / mol"));
+    }
+}
+
 void physicsScene(Scene &s, const QString &id, const QVariantMap &v, double phase) {
     if (electricScene(s, id, v, phase))
+        return;
+    if (thermalScene(s, id, v, phase) || waveScene(s, id, v, phase) || nuclearScene(s, id, v, phase))
         return;
     const QString main = s.accent();
 
@@ -1775,7 +2194,104 @@ double Sciences::findRoot(const std::function<double(double)> &f, Range range) {
     return *std::min_element(roots.begin(), roots.end());
 }
 
-QVariantMap Sciences::solve(const QString &id, const QVariantMap &texts, const QString &unknown) const {
+namespace {
+struct UnitChoice {
+    const char *symbol;
+    double factor;   // SI units in one of this unit.
+};
+
+// Other units a quantity can be typed in, by its SI unit. Prefixed units
+// (mA, kΩ, µF…) cover electricity, everyday ones the rest.
+const std::vector<UnitChoice> &choicesFor(const QString &unit) {
+    static const QHash<QString, std::vector<UnitChoice>> table = {
+        {"m", {{"m", 1}, {"nm", 1e-9}, {"µm", 1e-6}, {"mm", 1e-3}, {"cm", 1e-2}, {"km", 1e3}, {"in", 0.0254},
+               {"ft", 0.3048}, {"mi", 1609.344}}},
+        {"s", {{"s", 1}, {"ns", 1e-9}, {"µs", 1e-6}, {"ms", 1e-3}, {"min", 60}, {"h", 3600}, {"day", 86400}}},
+        {"kg", {{"kg", 1}, {"mg", 1e-6}, {"g", 1e-3}, {"t", 1e3}, {"lb", 0.45359237}, {"u", 1.66053906660e-27}}},
+        {"m/s", {{"m/s", 1}, {"km/h", 1 / 3.6}, {"mph", 0.44704}, {"kn", 1852.0 / 3600}, {"ft/s", 0.3048},
+                 {"c", 299792458}}},
+        {"m/s²", {{"m/s²", 1}, {"g₀", 9.80665}, {"cm/s²", 0.01}}},
+        {"N", {{"N", 1}, {"mN", 1e-3}, {"kN", 1e3}, {"MN", 1e6}, {"kgf", 9.80665}, {"lbf", 4.4482216152605}}},
+        {"J", {{"J", 1}, {"mJ", 1e-3}, {"kJ", 1e3}, {"MJ", 1e6}, {"cal", 4.184}, {"kcal", 4184}, {"Wh", 3600},
+               {"kWh", 3.6e6}, {"eV", 1.602176634e-19}}},
+        {"W", {{"W", 1}, {"mW", 1e-3}, {"kW", 1e3}, {"MW", 1e6}, {"hp", 745.69987158227}}},
+        {"Pa", {{"Pa", 1}, {"hPa", 100}, {"kPa", 1e3}, {"MPa", 1e6}, {"bar", 1e5}, {"atm", 101325},
+                {"psi", 6894.757293168}, {"mmHg", 133.322387415}}},
+        {"m²", {{"m²", 1}, {"mm²", 1e-6}, {"cm²", 1e-4}, {"km²", 1e6}, {"ha", 1e4}}},
+        {"m³", {{"m³", 1}, {"mL", 1e-6}, {"L", 1e-3}, {"cm³", 1e-6}, {"gal", 3.785411784e-3}}},
+        {"m³/s", {{"m³/s", 1}, {"L/s", 1e-3}, {"L/min", 1e-3 / 60}, {"m³/h", 1 / 3600.0}}},
+        {"kg/m³", {{"kg/m³", 1}, {"g/cm³", 1000}, {"g/L", 1}}},
+        {"rad/s", {{"rad/s", 1}, {"rpm", 2 * pi / 60}, {"°/s", pi / 180}}},
+        {"rad", {{"rad", 1}, {"°", pi / 180}, {"turn", 2 * pi}}},
+        {"°", {{"°", 1}, {"rad", 180 / pi}}},
+        {"Hz", {{"Hz", 1}, {"kHz", 1e3}, {"MHz", 1e6}, {"GHz", 1e9}}},
+        {"V", {{"V", 1}, {"µV", 1e-6}, {"mV", 1e-3}, {"kV", 1e3}, {"MV", 1e6}}},
+        {"A", {{"A", 1}, {"µA", 1e-6}, {"mA", 1e-3}, {"kA", 1e3}}},
+        {"Ω", {{"Ω", 1}, {"mΩ", 1e-3}, {"kΩ", 1e3}, {"MΩ", 1e6}}},
+        {"C", {{"C", 1}, {"nC", 1e-9}, {"µC", 1e-6}, {"mC", 1e-3}, {"e", 1.602176634e-19}, {"mAh", 3.6}}},
+        {"F", {{"F", 1}, {"pF", 1e-12}, {"nF", 1e-9}, {"µF", 1e-6}, {"mF", 1e-3}}},
+        {"H", {{"H", 1}, {"µH", 1e-6}, {"mH", 1e-3}}},
+        {"T", {{"T", 1}, {"µT", 1e-6}, {"mT", 1e-3}, {"G", 1e-4}}},
+        {"Wb", {{"Wb", 1}, {"µWb", 1e-6}, {"mWb", 1e-3}}},
+        {"N/C", {{"N/C", 1}, {"kN/C", 1e3}, {"MN/C", 1e6}}},
+        {"W/m²", {{"W/m²", 1}, {"mW/m²", 1e-3}, {"kW/m²", 1e3}}},
+        {"K", {{"K", 1}}},
+        {"g", {{"g", 1}, {"mg", 1e-3}, {"kg", 1e3}}},
+        {"mol", {{"mol", 1}, {"mmol", 1e-3}}},
+        {"L", {{"L", 1}, {"mL", 1e-3}, {"m³", 1e3}}},
+        {"mol/L", {{"mol/L", 1}, {"mmol/L", 1e-3}}},
+    };
+    static const std::vector<UnitChoice> none;
+    const auto it = table.constFind(unit);
+    return it == table.constEnd() ? none : *it;
+}
+
+double factorOf(const QString &unit, const QString &choice) {
+    for (const UnitChoice &option : choicesFor(unit)) {
+        if (choice == QString::fromUtf8(option.symbol))
+            return option.factor;
+    }
+    return 1;
+}
+
+QString chosenSymbol(const QString &unit, const QString &choice) {
+    for (const UnitChoice &option : choicesFor(unit)) {
+        if (choice == QString::fromUtf8(option.symbol))
+            return choice;
+    }
+    return unit;
+}
+
+QString withUnit(const QString &number, const QString &unit) {
+    if (unit.isEmpty())
+        return number;
+    if (unit == QStringLiteral("°") || unit == QStringLiteral("%") || unit == QStringLiteral("″"))
+        return number + unit;
+    return number + QLatin1Char(' ') + unit;
+}
+
+QVariantMap step(const QString &label, const QString &text) {
+    return {{"label", label}, {"text", text}};
+}
+}
+
+QVariantList Sciences::unitChoices(const QString &unit) const {
+    QVariantList list;
+    for (const UnitChoice &option : choicesFor(unit))
+        list << QString::fromUtf8(option.symbol);
+    return list;
+}
+
+double Sciences::unitFactor(const QString &unit, const QString &choice) {
+    return factorOf(unit, choice);
+}
+
+QString Sciences::inUnit(double value, const QString &unit, const QString &choice) const {
+    return plainScience(value / factorOf(unit, choice));
+}
+
+QVariantMap Sciences::solve(const QString &id, const QVariantMap &texts, const QString &unknown,
+                            const QVariantMap &units) const {
     QVariantMap result{{"ok", false}};
     const Calculator *calculator = find(id);
     if (!calculator) {
@@ -1792,6 +2308,7 @@ QVariantMap Sciences::solve(const QString &id, const QVariantMap &texts, const Q
 
     std::vector<double> values(ids.size(), notANumber);
     QVariantMap errors;
+    QStringList conversions;
     for (int i = 0; i < ids.size(); ++i) {
         if (i == unknownIndex)
             continue;
@@ -1806,19 +2323,36 @@ QVariantMap Sciences::solve(const QString &id, const QVariantMap &texts, const Q
         if (!body.contains(QLatin1Char('.')) && body.count(QLatin1Char(',')) == 1)
             body.replace(QLatin1Char(','), QLatin1Char('.'));
         const Expression expression = Expression::compile(body);
-        if (!expression.isValid()) {
+        double typed = expression.isValid() ? expression.evaluate() : notANumber;
+        // A molar mass may be given as the formula: H2O is 18.015 g/mol.
+        if (!expression.isValid() && QString::fromUtf8(calculator->variables[i].unit) == QStringLiteral("g/mol")) {
+            bool known = false;
+            const double mass = Chemistry::molarMassOf(text, &known);
+            if (known) {
+                typed = mass;
+                conversions << QStringLiteral("M(%1) = %2 g/mol").arg(Chemistry::prettyFormula(text), formatScience(mass));
+            }
+        }
+        if (!expression.isValid() && !std::isfinite(typed)) {
             errors.insert(ids[i], expression.error());
             continue;
         }
-        const double value = expression.evaluate();
-        if (!std::isfinite(value)) {
+        if (!std::isfinite(typed)) {
             errors.insert(ids[i], tr(N("Not a number")));
             continue;
         }
+        // Into the formula's own unit: 90 km/h is 25 m/s.
+        const QString unit = QString::fromUtf8(calculator->variables[i].unit);
+        const QString choice = units.value(ids[i]).toString();
+        const double factor = factorOf(unit, choice);
+        const double value = typed * factor;
         if (calculator->variables[i].range == Range::Positive && !(value > 0)) {
             errors.insert(ids[i], tr(N("Must be greater than zero")));
             continue;
         }
+        if (factor != 1)
+            conversions << QStringLiteral("%1 = %2").arg(withUnit(formatScience(typed), chosenSymbol(unit, choice)),
+                                                       withUnit(formatScience(value), unit));
         values[i] = value;
     }
     result.insert(QStringLiteral("errors"), errors);
@@ -1834,6 +2368,25 @@ QVariantMap Sciences::solve(const QString &id, const QVariantMap &texts, const Q
         return result;
     }
 
+    // Symbols for the formula, values for when the numbers go in; angles
+    // keep their degree sign.
+    const FormulaSteps::Namer symbolOf = [&](int i) {
+        return i >= 0 && i < int(calculator->variables.size()) ? QString::fromUtf8(calculator->variables[i].symbol)
+                                                               : QStringLiteral("?");
+    };
+    const FormulaSteps::Namer valueOf = [&](int i) {
+        if (i < 0 || i >= int(values.size()))
+            return QStringLiteral("?");
+        if (i == unknownIndex && !std::isfinite(values[i]))
+            return symbolOf(i);
+        const QString number = formatScience(values[i]);
+        return calculator->variables[i].range == Range::Angle ? number + QStringLiteral("°") : number;
+    };
+
+    QVariantList steps;
+    if (!conversions.isEmpty())
+        steps << step(tr(N("Convert")), conversions.join(QStringLiteral(", ")));
+
     if (solvable) {
         const QString equation = QString::fromLatin1(calculator->equation);
         const int equals = equation.indexOf(QLatin1Char('='));
@@ -1848,17 +2401,64 @@ QVariantMap Sciences::solve(const QString &id, const QVariantMap &texts, const Q
             work[unknownIndex] = x;
             return left.evaluate(work.data()) - right.evaluate(work.data());
         };
-        const double root = findRoot(f, calculator->variables[unknownIndex].range);
+        double root = findRoot(f, calculator->variables[unknownIndex].range);
+        // A signed answer that is zero but for rounding, as a listener
+        // standing still comes out at 2 × 10⁻¹⁰ m/s, is zero.
+        if (std::isfinite(root) && root != 0 && calculator->variables[unknownIndex].range == Range::Signed) {
+            work[unknownIndex] = 0;
+            const double scale = std::fabs(left.evaluate(work.data())) + std::fabs(right.evaluate(work.data()));
+            const double atZero = f(0);
+            if (std::isfinite(atZero) && std::isfinite(scale) && std::fabs(atZero) <= 1e-9 * scale)
+                root = 0;
+        }
+
+        const QString unit = QString::fromUtf8(calculator->variables[unknownIndex].unit);
+        const QString choice = units.value(ids[unknownIndex]).toString();
+        const double factor = factorOf(unit, choice);
+        const QString shownUnit = chosenSymbol(unit, choice);
+        const QString symbol = symbolOf(unknownIndex);
+
+        // The working: the formula turned round for the unknown when it
+        // appears once, checked against the answer, else solved by search.
+        steps << step(tr(N("Formula")), QString::fromUtf8(calculator->formula));
+        const Expression::Term leftTerm = Expression::compile(equation.left(equals), ids, false).term();
+        const Expression::Term rightTerm = Expression::compile(equation.mid(equals + 1), ids, false).term();
+        Expression::Term solved;
+        std::vector<double> check = values;
+        check[unknownIndex] = root;
+        const bool rearranged = std::isfinite(root)
+            && FormulaSteps::isolate(leftTerm, rightTerm, unknownIndex, &solved)
+            && std::fabs(FormulaSteps::evaluate(solved, check) - root) <= 1e-6 * std::max(1e-300, std::fabs(root));
+        // Nothing to turn round when the unknown already stands alone.
+        const bool alone = (leftTerm.kind == Expression::Term::Variable && leftTerm.variable == unknownIndex)
+            || (rightTerm.kind == Expression::Term::Variable && rightTerm.variable == unknownIndex);
+        if (rearranged) {
+            if (!alone)
+                steps << step(tr(N("Rearranged for %1")).arg(symbol),
+                              symbol + QStringLiteral(" = ") + FormulaSteps::print(solved, symbolOf));
+            steps << step(tr(N("Put in the values")),
+                          symbol + QStringLiteral(" = ") + FormulaSteps::print(solved, valueOf));
+        } else {
+            steps << step(tr(N("Put in the values")),
+                          FormulaSteps::print(leftTerm, valueOf) + QStringLiteral(" = ")
+                              + FormulaSteps::print(rightTerm, valueOf));
+        }
         if (!std::isfinite(root)) {
+            result.insert(QStringLiteral("steps"), steps);
             result.insert(QStringLiteral("error"), tr(N("No solution for these values")));
             return result;
         }
         values[unknownIndex] = root;
         numbers.insert(ids[unknownIndex], root);
+        steps << step(rearranged ? tr(N("Answer")) : tr(N("Solved numerically")),
+                      symbol + QStringLiteral(" = ") + withUnit(formatScience(root), unit)
+                          + (factor != 1 ? QStringLiteral(" = ") + withUnit(formatScience(root / factor), shownUnit)
+                                         : QString()));
         result.insert(QStringLiteral("numbers"), numbers);
-        result.insert(QStringLiteral("value"), root);
-        result.insert(QStringLiteral("text"), formatScience(root));
-        result.insert(QStringLiteral("plain"), plainScience(root));
+        result.insert(QStringLiteral("value"), root / factor);
+        result.insert(QStringLiteral("text"), formatScience(root / factor));
+        result.insert(QStringLiteral("plain"), plainScience(root / factor));
+        result.insert(QStringLiteral("unit"), shownUnit);
     }
 
     QVariantList outputs;
@@ -1867,17 +2467,27 @@ QVariantMap Sciences::solve(const QString &id, const QVariantMap &texts, const Q
     bool anyFinite = solvable;
     bool firstFinite = true;
     for (const Output &output : calculator->outputs) {
-        const Expression expression = Expression::compile(QString::fromLatin1(output.expression), ids, true);
+        const QString text = QString::fromLatin1(output.expression);
+        const Expression expression = Expression::compile(text, ids, true);
         const double value = expression.isValid() ? expression.evaluate(values.data()) : notANumber;
         anyFinite = anyFinite || std::isfinite(value);
         if (outputs.isEmpty())
             firstFinite = std::isfinite(value);
+        // Its working on one line: V = π·r²·h = π·1.5²·4 = 28.27.
+        const Expression::Term term = Expression::compile(text, ids, false).term();
+        const QString working = std::isfinite(value)
+            ? QStringLiteral("%1 = %2 = %3 = %4").arg(QString::fromUtf8(output.symbol), FormulaSteps::print(term, symbolOf),
+                                                     FormulaSteps::print(term, valueOf),
+                                                     withUnit(formatScience(value), QString::fromUtf8(output.unit)))
+            : QString();
         outputs << QVariantMap{{"symbol", QString::fromUtf8(output.symbol)}, {"name", tr(output.name)},
                                {"unit", QString::fromUtf8(output.unit)},
                                {"text", std::isfinite(value) ? formatScience(value) : QStringLiteral("—")},
-                               {"plain", std::isfinite(value) ? plainScience(value) : QString()}};
+                               {"plain", std::isfinite(value) ? plainScience(value) : QString()},
+                               {"working", working}};
     }
     result.insert(QStringLiteral("outputs"), outputs);
+    result.insert(QStringLiteral("steps"), steps);
     if (!anyFinite || (!solvable && !firstFinite)) {
         result.insert(QStringLiteral("error"),
                       id == QLatin1String("triangle") ? tr(N("These sides don't make a triangle"))
@@ -1907,9 +2517,122 @@ QVariantList Sciences::scene(const QString &id, const QVariantMap &numbers, doub
     phase = phase - std::floor(phase);
     if (QLatin1String(calculator->field) == QLatin1String("geometry"))
         geometryScene(scene, id, values);
+    else if (QLatin1String(calculator->field) == QLatin1String("chemistry"))
+        chemistryScene(scene, id, values, phase);
     else
         physicsScene(scene, id, values, phase);
     return scene.items;
+}
+
+QVariantMap Sciences::graph(const QString &id, const QVariantMap &numbers, const QString &unknown,
+                            const QString &along) const {
+    QVariantMap result{{"ok", false}};
+    const Calculator *calculator = find(id);
+    if (!calculator)
+        return result;
+    const QStringList ids = variableIds(*calculator);
+    const int x = ids.indexOf(along);
+    const bool solvable = QString::fromLatin1(calculator->equation).size() > 0;
+    const int y = solvable ? ids.indexOf(unknown) : -1;
+    if (x < 0 || x == y || (solvable && y < 0) || (!solvable && calculator->outputs.empty()))
+        return result;
+
+    std::vector<double> values(ids.size(), notANumber);
+    for (int i = 0; i < ids.size(); ++i) {
+        bool ok = false;
+        const double value = numbers.value(ids[i]).toDouble(&ok);
+        if (ok && std::isfinite(value))
+            values[i] = value;
+    }
+    Expression::Term curve;
+    QString yName;
+    if (solvable) {
+        const QString equation = QString::fromLatin1(calculator->equation);
+        const int equals = equation.indexOf(QLatin1Char('='));
+        const Expression::Term left = Expression::compile(equation.left(equals), ids, false).term();
+        const Expression::Term right = Expression::compile(equation.mid(equals + 1), ids, false).term();
+        if (!FormulaSteps::isolate(left, right, y, &curve)) {
+            result.insert(QStringLiteral("error"), tr(N("This one can only be solved numerically, so it can't be plotted")));
+            return result;
+        }
+        yName = QString::fromUtf8(calculator->variables[y].symbol);
+    } else {
+        curve = Expression::compile(QString::fromLatin1(calculator->outputs.front().expression), ids, false).term();
+        yName = QString::fromUtf8(calculator->outputs.front().symbol);
+    }
+    for (int i = 0; i < ids.size(); ++i) {
+        if (i != x && i != y && FormulaSteps::contains(curve, i) && !std::isfinite(values[i]))
+            return result;
+    }
+    const QString function = FormulaSteps::printPlain(curve, [&](int i) {
+        return i == x ? QStringLiteral("x") : plainScience(values[i]);
+    });
+
+    // From zero to twice the value now, so the point sits mid-plot; an
+    // angle runs over its whole range.
+    const double now = std::isfinite(values[x]) ? values[x] : 1;
+    double from, to;
+    if (calculator->variables[x].range == Range::Angle) {
+        from = 0;
+        to = 90;
+    } else if (calculator->variables[x].range == Range::Positive || now > 0) {
+        from = 0;
+        to = now > 0 ? 2 * now : 1;
+    } else {
+        from = now - std::max(1.0, std::fabs(now));
+        to = now + std::max(1.0, std::fabs(now));
+    }
+    if (calculator->variables[x].range == Range::Angle && now > 90)
+        to = 180;
+    std::vector<double> at = values;
+    at[x] = now;
+    const double yNow = FormulaSteps::evaluate(curve, at);
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("function"), function);
+    result.insert(QStringLiteral("from"), from);
+    result.insert(QStringLiteral("to"), to);
+    result.insert(QStringLiteral("x"), now);
+    result.insert(QStringLiteral("y"), yNow);
+    result.insert(QStringLiteral("xName"), QString::fromUtf8(calculator->variables[x].symbol));
+    result.insert(QStringLiteral("yName"), yName);
+    return result;
+}
+
+QVariantList Sciences::constants() const {
+    struct Constant {
+        const char *symbol;
+        const char *name;
+        const char *value;   // As typed into a field.
+        const char *unit;
+    };
+    static const Constant list[] = {
+        {"g", N("Standard gravity"), "9.80665", "m/s²"},
+        {"c", N("Speed of light"), "299792458", "m/s"},
+        {"G", N("Gravitational constant"), "6.6743*10^(-11)", "N·m²/kg²"},
+        {"e", N("Elementary charge"), "1.602176634*10^(-19)", "C"},
+        {"mₑ", N("Electron mass"), "9.1093837015*10^(-31)", "kg"},
+        {"mₚ", N("Proton mass"), "1.67262192369*10^(-27)", "kg"},
+        {"h", N("Planck constant"), "6.62607015*10^(-34)", "J·s"},
+        {"k_B", N("Boltzmann constant"), "1.380649*10^(-23)", "J/K"},
+        {"N_A", N("Avogadro constant"), "6.02214076*10^23", "1/mol"},
+        {"R", N("Gas constant"), "8.314462618", "J/(mol·K)"},
+        {"ε₀", N("Vacuum permittivity"), "8.8541878128*10^(-12)", "F/m"},
+        {"μ₀", N("Vacuum permeability"), "1.25663706212*10^(-6)", "H/m"},
+        {"k", N("Coulomb constant"), "8.9875517923*10^9", "N·m²/C²"},
+        {"σ", N("Stefan–Boltzmann constant"), "5.670374419*10^(-8)", "W/(m²·K⁴)"},
+        {"atm", N("Standard atmosphere"), "101325", "Pa"},
+        {"c_s", N("Speed of sound in air (20 °C)"), "343", "m/s"},
+        {"ρ_w", N("Density of water"), "1000", "kg/m³"},
+        {"u", N("Atomic mass unit"), "1.66053906660*10^(-27)", "kg"},
+    };
+    QVariantList result;
+    for (const Constant &constant : list) {
+        const double value = Expression::compile(QString::fromLatin1(constant.value)).evaluate();
+        result << QVariantMap{{"symbol", QString::fromUtf8(constant.symbol)}, {"name", tr(constant.name)},
+                              {"value", QString::fromLatin1(constant.value)}, {"text", formatScience(value)},
+                              {"unit", QString::fromUtf8(constant.unit)}};
+    }
+    return result;
 }
 
 void Sciences::copyText(const QString &text) const {
