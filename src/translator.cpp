@@ -9,6 +9,9 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSettings>
+#include <cmath>
+#include <QVariantMap>
 
 Translator::Translator(const QString &languageFile, const QString &catalogDirectory, QObject *parent)
     : QTranslator(parent),
@@ -129,7 +132,7 @@ void Translator::reload() {
         m_watcher.addPath(m_languageFile);
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
+    const QString language = m_override.isEmpty() ? readLanguage(m_languageFile) : m_override;
     if (language == this->language())
         return;
 
@@ -160,4 +163,84 @@ void Translator::reload() {
     QLocale::setDefault(locale);
     QGuiApplication::setLayoutDirection(locale.textDirection());
     emit changed();
+}
+
+void Translator::setOverride(const QString &code) {
+    static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
+    const QString next = valid.match(code).hasMatch() ? code : QString();
+    if (next == m_override)
+        return;
+    m_override = next;
+    reload();
+    // Back to following Omarchy in the language already showing still
+    // changes what the menu marks.
+    emit changed();
+}
+
+void Translator::choose(const QString &code) {
+    setOverride(code);
+    QSettings settings;
+    if (m_override.isEmpty())
+        settings.remove(QStringLiteral("language/override"));
+    else
+        settings.setValue(QStringLiteral("language/override"), m_override);
+}
+
+QString Translator::savedOverride() {
+    return QSettings().value(QStringLiteral("language/override")).toString();
+}
+
+QVariantList Translator::languages() const {
+    QVariantList list;
+    const auto hasCatalog = [this](const QString &code) {
+        return code == QLatin1String("en") || QFile::exists(m_catalogDirectory + "/" + code + ".json");
+    };
+    QString root = qEnvironmentVariable("OMARCHY_PATH");
+    if (root.isEmpty())
+        root = QStringLiteral("/usr/share/omarchy");
+    QFile registry(root + "/default/i18n/locales.json");
+    if (registry.open(QIODevice::ReadOnly)) {
+        const QJsonObject object = QJsonDocument::fromJson(registry.readAll()).object();
+        for (const QString &code : object.keys()) {
+            if (!hasCatalog(code))
+                continue;
+            const QJsonObject entry = object.value(code).toObject();
+            list << QVariantMap{{"code", code}, {"name", entry.value("name").toString(code)},
+                                {"englishName", entry.value("englishName").toString(code)}};
+        }
+    }
+    if (list.isEmpty()) {
+        // Without Omarchy: every catalog, named by Qt.
+        QStringList codes = QDir(m_catalogDirectory).entryList({QStringLiteral("*.json")});
+        codes << QStringLiteral("en.json");
+        for (QString code : codes) {
+            code.chop(5);
+            const QLocale locale(code);
+            list << QVariantMap{{"code", code}, {"name", locale.nativeLanguageName()},
+                                {"englishName", QLocale::languageToString(locale.language())}};
+        }
+    }
+    // How much of each is translated, against the fullest catalog, so the
+    // menu can say which languages are only partly done.
+    QHash<QString, int> sizes;
+    int fullest = 1;
+    for (const QVariant &entry : list) {
+        const QString code = entry.toMap().value("code").toString();
+        QFile catalog(m_catalogDirectory + "/" + code + ".json");
+        const int size = catalog.open(QIODevice::ReadOnly)
+            ? int(QJsonDocument::fromJson(catalog.readAll()).object().size()) : 0;
+        sizes.insert(code, size);
+        fullest = std::max(fullest, size);
+    }
+    for (QVariant &entry : list) {
+        QVariantMap map = entry.toMap();
+        const QString code = map.value("code").toString();
+        map.insert("coverage", code == QLatin1String("en") ? 100 : int(std::lround(100.0 * sizes.value(code) / fullest)));
+        entry = map;
+    }
+    // By English name, as Omarchy's language menu lists them.
+    std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value("englishName").toString() < b.toMap().value("englishName").toString();
+    });
+    return list;
 }

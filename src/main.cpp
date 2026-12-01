@@ -12,9 +12,12 @@
 #include <QFile>
 
 #include "backend.h"
+#include "chemistry.h"
 #include "graphview.h"
 #include "mathtools.h"
 #include "programmer.h"
+#include "sceneview.h"
+#include "sciences.h"
 #include "systemtheme.h"
 #include "translator.h"
 #include "units.h"
@@ -35,6 +38,7 @@ int main(int argc, char *argv[]) {
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the Omarchy language changes.
     Translator translator;
+    translator.setOverride(Translator::savedOverride());
     app.installTranslator(&translator);
 
     Backend backend(&app);
@@ -68,6 +72,8 @@ int main(int argc, char *argv[]) {
     MathTools mathTools(&app);
     Programmer programmer(&app);
     UnitConverter unitConverter(&app);
+    Sciences sciences(&app);
+    Chemistry chemistry(&app);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -82,7 +88,11 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty(QStringLiteral("mathTools"), &mathTools);
     engine.rootContext()->setContextProperty(QStringLiteral("programmer"), &programmer);
     engine.rootContext()->setContextProperty(QStringLiteral("unitConverter"), &unitConverter);
+    engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
+    engine.rootContext()->setContextProperty(QStringLiteral("sciences"), &sciences);
+    engine.rootContext()->setContextProperty(QStringLiteral("chemistry"), &chemistry);
     qmlRegisterType<GraphView>("Omacalc", 1, 0, "GraphView");
+    qmlRegisterType<SceneView>("Omacalc", 1, 0, "SceneView");
 
     engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
     if (engine.rootObjects().isEmpty()) {

@@ -18,9 +18,10 @@ Item {
     property string fromUnit: "m"
     property string copiedUnit: ""
 
-    readonly property var categoryList: unitConverter.categories()
-    readonly property var unitList: unitConverter.units(category)
-    readonly property var result: unitConverter.convert(category, fromUnit, valueField.text)
+    // Names come from C++, so they are asked for again in a new language.
+    readonly property var categoryList: (translator.language, unitConverter.categories())
+    readonly property var unitList: (translator.language, unitConverter.units(category))
+    readonly property var result: (translator.language, unitConverter.convert(category, fromUnit, valueField.text))
 
     function mixColors(base, tint, amount) {
         return Qt.rgba(
@@ -71,6 +72,7 @@ Item {
         unitBox.currentIndex = indexOfId(unitList, fromUnit);
     }
     onCategoryChanged: Qt.callLater(syncBoxes)
+    onCategoryListChanged: Qt.callLater(syncBoxes)
     onFromUnitChanged: Qt.callLater(syncBoxes)
     Component.onCompleted: Qt.callLater(syncBoxes)
 

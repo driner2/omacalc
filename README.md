@@ -39,9 +39,9 @@ Everything works from the keyboard too:
 
 ## Modes
 
-The tabs along the top switch modes, as do `Ctrl+1` to `Ctrl+7` and
-`Ctrl+Tab`. When the window is too narrow for every tab, they fold into one
-menu button. The window widens for the plotting modes.
+The tabs along the top switch modes, as do `Ctrl+1` to `Ctrl+9`, `Ctrl+0`
+and `Ctrl+Tab`. When the window is too narrow for every tab, they fold into
+one menu button. The window widens for the plotting and 3D modes.
 
 - **Standard** — the keypad calculator described above.
 - **Scientific** — type or tap a whole expression and see its value as you
@@ -74,12 +74,49 @@ menu button. The window widens for the plotting modes.
   shr`), `+ − × ÷ %` and `**`, wrapping at the width as a register does.
   `0x`, `0b` and `0o` prefixes pick a base. Each bit can be clicked to flip
   it, and `Ctrl+C` copies the value in the current base.
+- **Geometry** — plane figures (square, rectangle, triangle from three
+  sides, circle, ellipse, trapezoid, parallelogram, rhombus, regular
+  polygon), solids (cube, cuboid, sphere, hemisphere, cylinder, cone,
+  frustum, square pyramid, tetrahedron, triangular prism, torus), the
+  Pythagorean theorem and the distance between two points in space. Type the
+  dimensions to read area, perimeter, volume, surface area, diagonals and
+  angles, each drawn in 3D.
+- **Physics** — 66 formulas in motion, forces, energy and momentum,
+  rotation, fluids, optics, materials, electricity, magnetism,
+  electromagnetic induction, and relativity, light and sound: from
+  `F = m·a` and Ohm's law to Bernoulli, Faraday's law and length
+  contraction. Each one solves for whichever quantity is marked ◉, from the
+  others, in SI units with angles in degrees, and shows a 3D scene, many of
+  them moving: a pendulum swinging, electrons running round a circuit, a
+  magnet sliding into a coil, a generator's loop turning.
+- **Chemistry** — the molar mass and composition of a formula (`H2SO4`,
+  `Ca(OH)2`, `CuSO4·5H2O`, `SO4^2-`), reactions balanced with the smallest
+  whole coefficients (`Fe + O2 = Fe2O3` gives `4Fe + 3O₂ → 2Fe₂O₃`, with
+  charges kept in balance too), and the grams and moles of everything that
+  reacts with a given mass of one substance. Each substance is shown as a
+  3D ball-and-stick molecule shaped as VSEPR predicts: about seventy common
+  ones are drawn from their known structure, the rest from a guess at the
+  bonds.
+
+In Geometry and Physics, `‹` and `›` (or `Alt+↑` and `Alt+↓`) step through
+the calculators, and the name between them (or `Ctrl+F`) opens a list to
+search, in English or the interface language, or to browse by group; `↑`,
+`↓` and `Enter` pick from it. The last few calculators used sit underneath
+as chips.
+
+The 3D views turn slowly by themselves; drag to turn them, scroll to zoom
+and double-click to reset.
 
 Expressions accept `+ − × ÷ ^ !`, parentheses, `|x|`, implicit multiplication
 (`2x`, `3(x+1)`, `xsinx`), `π`/`pi`, `e`, and the functions `sin cos tan cot
 sec csc asin acos atan sinh cosh tanh asinh acosh atanh sqrt cbrt abs ln log
 lg log2 exp floor ceil round sign gamma root mod min max`. `sin^2 x` means
 `(sin x)^2`, and `sin 2x` means `sin(2x)`.
+
+The interface follows the language picked in Omarchy. The 🌐 button at the
+top right picks another of Omarchy's languages for the calculator alone,
+kept between launches, or goes back to following Omarchy; the menu shows
+how much of a language is translated, the rest showing in English.
 
 Colors follow the current Omarchy theme (`~/.local/state/omarchy/current/theme/colors.toml`)
 and re-tint live when the theme changes. Text follows the desktop text size —

@@ -53,10 +53,11 @@ ApplicationWindow {
     }
 
     // Which face is showing: 0 Standard, 1 Scientific, 2 Graphing,
-    // 3 Integral, 4 Solver, 5 Units, 6 Programmer.
+    // 3 Integral, 4 Solver, 5 Units, 6 Programmer, 7 Geometry, 8 Physics,
+    // 9 Chemistry.
     property int mode: 0
-    readonly property int modeCount: 7
-    function isWide(face) { return face >= 2 && face <= 4; }
+    readonly property int modeCount: 10
+    function isWide(face) { return (face >= 2 && face <= 4) || face >= 7; }
     // Each face's comfortable size, as a multiple of the Standard keypad's:
     // the plots want room beside their inputs, and the busier keypads want
     // more height.
@@ -105,7 +106,10 @@ ApplicationWindow {
             else if (mode === 3) integralPage.focusEntry();
             else if (mode === 4) solverPage.focusEntry();
             else if (mode === 5) unitsPage.focusEntry();
-            else programmerPage.focusEntry();
+            else if (mode === 6) programmerPage.focusEntry();
+            else if (mode === 7) geometryPage.focusEntry();
+            else if (mode === 8) physicsPage.focusEntry();
+            else chemistryPage.focusEntry();
         });
     }
 
@@ -116,21 +120,107 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+5"; context: Qt.ApplicationShortcut; onActivated: win.setMode(4) }
     Shortcut { sequence: "Ctrl+6"; context: Qt.ApplicationShortcut; onActivated: win.setMode(5) }
     Shortcut { sequence: "Ctrl+7"; context: Qt.ApplicationShortcut; onActivated: win.setMode(6) }
+    Shortcut { sequence: "Ctrl+8"; context: Qt.ApplicationShortcut; onActivated: win.setMode(7) }
+    Shortcut { sequence: "Ctrl+9"; context: Qt.ApplicationShortcut; onActivated: win.setMode(8) }
+    Shortcut { sequence: "Ctrl+0"; context: Qt.ApplicationShortcut; onActivated: win.setMode(9) }
     // Ctrl+Tab steps through the modes, as through tabs in a browser.
     Shortcut { sequence: "Ctrl+Tab"; context: Qt.ApplicationShortcut; onActivated: win.setMode((win.mode + 1) % win.modeCount) }
     Shortcut { sequence: "Ctrl+Shift+Tab"; context: Qt.ApplicationShortcut; onActivated: win.setMode((win.mode + win.modeCount - 1) % win.modeCount) }
+
+    // The app's language: Omarchy's by default, or any of Omarchy's
+    // languages picked here for this app alone.
+    Rectangle {
+        id: languageButton
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: 10
+        anchors.rightMargin: 12
+        height: modeBar.implicitHeight
+        width: languageLabel.implicitWidth + height * 0.7
+        radius: Math.min(8, height * 0.25)
+        color: win.mixColors(win.pageColor, win.inkColor,
+                             languageMenu.visible ? 0.16 : (languageHit.containsMouse ? 0.1 : 0.05))
+        Accessible.role: Accessible.ButtonMenu
+        Accessible.name: qsTr("Language")
+
+        Text {
+            id: languageLabel
+            anchors.centerIn: parent
+            // A globe and the code, marked when it differs from Omarchy's.
+            text: "🌐 " + translator.language.toUpperCase() + (translator.override !== "" ? "•" : "")
+            color: win.inkColor
+            font.family: "iA Writer Mono S"
+            font.pixelSize: modeBar.fontPixelSize
+        }
+        MouseArea {
+            id: languageHit
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: languageMenu.visible ? languageMenu.close() : languageMenu.open()
+        }
+
+        Menu {
+            id: languageMenu
+            objectName: "languageMenu"
+            y: languageButton.height + 4
+            x: languageButton.width - width
+            width: Math.min(win.width - 24, modeBar.fontPixelSize * 26)
+            height: Math.min(implicitHeight, win.height - languageButton.height - 30)
+            font.family: "iA Writer Mono S"
+            background: Rectangle {
+                implicitWidth: 200
+                color: win.mixColors(win.pageColor, win.inkColor, 0.07)
+                border.width: 1
+                border.color: win.mixColors(win.pageColor, win.inkColor, 0.2)
+                radius: 8
+            }
+            // Read when it opens: the list doesn't change while it runs.
+            property var choices: []
+            onAboutToShow: choices = translator.languages()
+
+            MenuItem {
+                text: qsTr("Same as Omarchy") + " · " + translator.omarchyLanguage.toUpperCase()
+                font.bold: translator.override === ""
+                checkable: true
+                checked: translator.override === ""
+                onTriggered: translator.choose("")
+            }
+            MenuSeparator {}
+
+            Instantiator {
+                model: languageMenu.choices
+                onObjectAdded: function(index, object) { languageMenu.insertItem(index + 2, object); }
+                onObjectRemoved: function(index, object) { languageMenu.removeItem(object); }
+
+                MenuItem {
+                    // A partly translated language says how far it goes:
+                    // the rest shows in English.
+                    text: (modelData.name === modelData.englishName
+                           // Isolated, so a right-to-left name keeps its place.
+                           ? modelData.name : modelData.englishName + " · \u2068" + modelData.name + "\u2069")
+                        + (modelData.coverage < 95 ? "  " + modelData.coverage + "%" : "")
+                    checkable: true
+                    checked: translator.override === modelData.code
+                    font.bold: translator.language === modelData.code
+                    onTriggered: translator.choose(modelData.code)
+                }
+            }
+        }
+    }
 
     ModeBar {
         id: modeBar
         anchors.top: parent.top
         anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.right: languageButton.left
         anchors.topMargin: 10
         anchors.leftMargin: 12
-        anchors.rightMargin: 12
+        anchors.rightMargin: 8
         current: win.mode
         labels: [qsTr("Standard"), qsTr("Scientific"), qsTr("Graphing"), qsTr("Integral"),
-                 qsTr("Solver"), qsTr("Units"), qsTr("Programmer")]
+                 qsTr("Solver"), qsTr("Units"), qsTr("Programmer"), qsTr("Geometry"),
+                 qsTr("Physics"), qsTr("Chemistry")]
         pageColor: win.pageColor
         inkColor: win.inkColor
         accentColor: backend.themeAccent
@@ -224,6 +314,53 @@ ApplicationWindow {
         inkColor: win.inkColor
         accentColor: backend.themeAccent
         uiScale: Math.max(0.8, Math.min(1.6, Math.min(win.width / 420, win.height / 700)))
+    }
+
+    FormulaPage {
+        id: geometryPage
+        objectName: "geometryPage"
+        field: "geometry"
+        visible: win.mode === 7
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        uiScale: win.pageScale
+    }
+
+    FormulaPage {
+        id: physicsPage
+        objectName: "physicsPage"
+        field: "physics"
+        visible: win.mode === 8
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        uiScale: win.pageScale
+    }
+
+    ChemistryPage {
+        id: chemistryPage
+        objectName: "chemistryPage"
+        visible: win.mode === 9
+        anchors.top: modeBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        pageColor: win.pageColor
+        inkColor: win.inkColor
+        accentColor: backend.themeAccent
+        uiScale: win.pageScale
     }
 
     Shortcut {

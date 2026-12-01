@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QSignalSpy>
 #include <QClipboard>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -7,14 +8,19 @@
 #include <QRect>
 #include <QSettings>
 #include <QVariant>
+#include <QSet>
+#include <QVector3D>
 #include <cmath>
 #include <limits>
 
 #include "antiderivative.h"
 #include "backend.h"
+#include "chemistry.h"
 #include "expression.h"
 #include "mathtools.h"
 #include "programmer.h"
+#include "sceneview.h"
+#include "sciences.h"
 #include "solver.h"
 #include "systemtheme.h"
 #include "translator.h"
@@ -454,6 +460,47 @@ private slots:
         }
     }
 
+    // A language picked in the app wins over Omarchy's until it is cleared,
+    // and is kept for the next launch.
+    void picksALanguageForTheApp() {
+        QTemporaryDir directory;
+        QFile language(directory.filePath(QStringLiteral("language")));
+        QVERIFY(language.open(QIODevice::WriteOnly));
+        language.write("ru\n");
+        language.close();
+
+        Translator translator(language.fileName(), QFINDTESTDATA("../src/i18n"));
+        QCOMPARE(translator.language(), QStringLiteral("ru"));
+        QCOMPARE(translator.translate("", "Physics"), QStringLiteral("Физика"));
+
+        QSignalSpy changed(&translator, &Translator::changed);
+        translator.choose("es-MX");
+        QCOMPARE(translator.language(), QStringLiteral("es-MX"));
+        QCOMPARE(translator.override(), QStringLiteral("es-MX"));
+        QCOMPARE(translator.omarchyLanguage(), QStringLiteral("ru"));
+        QVERIFY(changed.count() >= 1);
+        QCOMPARE(Translator::savedOverride(), QStringLiteral("es-MX"));
+
+        translator.choose("nonsense!");
+        QCOMPARE(translator.language(), QStringLiteral("ru"));
+        translator.choose("");
+        QCOMPARE(translator.language(), QStringLiteral("ru"));
+        QCOMPARE(Translator::savedOverride(), QString());
+
+        // Every language offered has a catalog, English included.
+        const QVariantList languages = translator.languages();
+        QVERIFY(languages.size() >= 40);
+        QStringList codes;
+        for (const QVariant &entry : languages)
+            codes << entry.toMap().value("code").toString();
+        QVERIFY(codes.contains("en"));
+        QVERIFY(codes.contains("ru"));
+        for (const QString &code : codes)
+            QVERIFY2(code == "en" || QFile::exists(QFINDTESTDATA("../src/i18n") + "/" + code + ".json"), qPrintable(code));
+        QGuiApplication::setLayoutDirection(Qt::LeftToRight);
+        QLocale::setDefault(QLocale::c());
+    }
+
     void showsErrorInTheOmarchyLanguage() {
         QTemporaryDir directory;
         QFile language(directory.filePath(QStringLiteral("language")));
@@ -874,6 +921,238 @@ private slots:
         QVERIFY(converter.convert("length", "km", "1,5").value("ok").toBool());
         QVERIFY(!converter.convert("length", "km", "2 +").value("ok").toBool());
         QVERIFY(!converter.convert("length", "km", "1/0").value("ok").toBool());
+    }
+
+    // Every formula solves back to each of its own quantities: solve for the
+    // default unknown, then for each quantity in turn from all the others.
+    void solvesEveryFormulaForEachQuantity() {
+        Sciences sciences;
+        int checked = 0;
+        for (const QString &field : {QStringLiteral("geometry"), QStringLiteral("physics")}) {
+            for (const QVariant &entry : sciences.calculators(field)) {
+                const QString id = entry.toMap().value("id").toString();
+                const QVariantMap calculator = sciences.calculator(id);
+                // Names are read without case, so m and M would be one name.
+                QSet<QString> names;
+                for (const QVariant &var : calculator.value("variables").toList())
+                    names.insert(var.toMap().value("id").toString().toLower());
+                QCOMPARE(names.size(), calculator.value("variables").toList().size());
+                if (!calculator.value("solvable").toBool())
+                    continue;
+                QVariantMap texts;
+                for (const QVariant &var : calculator.value("variables").toList())
+                    texts.insert(var.toMap().value("id").toString(), var.toMap().value("text"));
+                const QString first = calculator.value("unknown").toString();
+                const QVariantMap start = sciences.solve(id, texts, first);
+                QVERIFY2(start.value("ok").toBool(), qPrintable(id + ": " + start.value("error").toString()));
+                const QVariantMap numbers = start.value("numbers").toMap();
+                for (auto it = numbers.begin(); it != numbers.end(); ++it)
+                    texts.insert(it.key(), Sciences::plainScience(it.value().toDouble()));
+                for (auto it = numbers.begin(); it != numbers.end(); ++it) {
+                    const QVariantMap result = sciences.solve(id, texts, it.key());
+                    QVERIFY2(result.value("ok").toBool(),
+                             qPrintable(id + " for " + it.key() + ": " + result.value("error").toString()));
+                    const double expected = it.value().toDouble();
+                    const double got = result.value("value").toDouble();
+                    QVERIFY2(qAbs(got - expected) <= 1e-6 * qMax(1e-12, qAbs(expected)),
+                             qPrintable(QStringLiteral("%1 for %2: %3, expected %4").arg(id, it.key())
+                                            .arg(got, 0, 'g', 12).arg(expected, 0, 'g', 12)));
+                    ++checked;
+                }
+            }
+        }
+        QVERIFY(checked > 100);
+    }
+
+    void worksOutShapes() {
+        Sciences sciences;
+        QCOMPARE(sciences.calculators("physics").size(), 66);
+        QVERIFY(sciences.calculators("geometry").size() >= 20);
+        const auto output = [&](const QString &id, const QVariantMap &texts, int index) {
+            const QVariantMap result = sciences.solve(id, texts);
+            return result.value("outputs").toList().value(index).toMap().value("plain").toString().toDouble();
+        };
+        QVERIFY(qAbs(output("cylinder", {{"r", "1.5"}, {"h", "4"}}, 0) - 9 * M_PI) < 1e-9);
+        QVERIFY(qAbs(output("triangle", {{"a", "3"}, {"b", "4"}, {"c", "5"}}, 0) - 6) < 1e-9);
+        QVERIFY(qAbs(output("triangle", {{"a", "3"}, {"b", "4"}, {"c", "5"}}, 4) - 90) < 1e-9);
+        QVERIFY(qAbs(output("polygon", {{"n", "6"}, {"a", "2"}}, 0) - 6 * std::sqrt(3.0)) < 1e-9);
+        QVERIFY(qAbs(output("distance", {{"ax", "1"}, {"ay", "2"}, {"az", "0"}, {"bx", "4"}, {"by", "6"}, {"bz", "0"}}, 0) - 5) < 1e-12);
+        QVERIFY(!sciences.solve("triangle", {{"a", "1"}, {"b", "2"}, {"c", "10"}}).value("ok").toBool());
+        const QVariantMap bad = sciences.solve("cube", {{"a", "-2"}});
+        QVERIFY(!bad.value("ok").toBool());
+        QVERIFY(bad.value("errors").toMap().contains("a"));
+        // Typed values may be expressions, with a decimal comma.
+        QVERIFY(qAbs(output("circle", {{"r", "2,5"}}, 0) - 5) < 1e-12);
+        QVERIFY(qAbs(sciences.solve("force", {{"m", "2*5"}, {"a", "3"}}, "F").value("value").toDouble() - 30) < 1e-9);
+        // An angle in degrees, and the smaller of two possible angles.
+        QVERIFY(qAbs(sciences.solve("malus", {{"I", "75"}, {"Iz", "100"}}, "th").value("value").toDouble() - 30) < 1e-6);
+        // The positive root of a quadratic: s = 3t + t².
+        QVERIFY(qAbs(sciences.solve("displacement", {{"s", "40"}, {"u", "3"}, {"a", "2"}}, "t").value("value").toDouble() - 5) < 1e-9);
+        QVERIFY(!sciences.solve("contraction", {{"Lz", "100"}, {"L", "150"}}, "v").value("ok").toBool());
+    }
+
+    void drawsEveryScene() {
+        Sciences sciences;
+        for (const QString &field : {QStringLiteral("geometry"), QStringLiteral("physics")}) {
+            for (const QVariant &entry : sciences.calculators(field)) {
+                const QString id = entry.toMap().value("id").toString();
+                for (double phase : {0.0, 0.3, 0.7}) {
+                    const SceneView::Geometry geometry = SceneView::build(sciences.scene(id, {}, phase), Qt::white);
+                    QVERIFY2(!geometry.faces.empty(), qPrintable(id));
+                }
+            }
+        }
+        // Every primitive builds.
+        const QVariantList scene = {
+            QVariantMap{{"type", "box"}, {"center", QVariantList{0, 0, 0}}, {"size", QVariantList{1, 1, 1}}},
+            QVariantMap{{"type", "sphere"}, {"center", QVariantList{0, 0, 0}}, {"radius", 1}},
+            QVariantMap{{"type", "cylinder"}, {"from", QVariantList{0, 0, 0}}, {"to", QVariantList{0, 1, 0}}, {"radius", 1}},
+            QVariantMap{{"type", "arrow"}, {"from", QVariantList{0, 0, 0}}, {"to", QVariantList{1, 0, 0}}},
+            QVariantMap{{"type", "torus"}, {"center", QVariantList{0, 0, 0}}, {"radius", 2}, {"tube", 0.5}},
+            QVariantMap{{"type", "line"}, {"from", QVariantList{0, 0, 0}}, {"to", QVariantList{1, 0, 0}}},
+            QVariantMap{{"type", "label"}, {"at", QVariantList{0, 0, 0}}, {"text", "A"}},
+        };
+        const SceneView::Geometry geometry = SceneView::build(scene, Qt::white);
+        QCOMPARE(geometry.faces.size(), size_t(6 + 180 + (24 + 2) + (12 + 2 + 14 + 1) + 28 * 12));
+        QCOMPARE(geometry.lines.size(), size_t(1));
+        QCOMPARE(geometry.labels.size(), size_t(1));
+    }
+
+    void colorsResistorsByTheirValue() {
+        const auto bands = [](double ohms) { return Sciences::resistorBands(ohms).join(' '); };
+        QCOMPARE(bands(4700), QStringLiteral("yellow violet red gold"));
+        QCOMPARE(bands(10), QStringLiteral("brown black black gold"));
+        QCOMPARE(bands(6), QStringLiteral("blue black gold gold"));
+        QCOMPARE(bands(0.47), QStringLiteral("yellow violet silver gold"));
+        QCOMPARE(bands(1e6), QStringLiteral("brown black green gold"));
+        QCOMPARE(bands(220), QStringLiteral("red red brown gold"));
+        // Rounded to two digits, carrying over: 996 Ω is 1.0 kΩ.
+        QCOMPARE(bands(996), QStringLiteral("brown black red gold"));
+        QCOMPARE(bands(6.6667), QStringLiteral("blue violet gold gold"));
+        QCOMPARE(bands(0), QStringLiteral("brown black silver gold"));
+    }
+
+    void formatsScienceNumbers() {
+        QCOMPARE(Sciences::formatScience(0), QStringLiteral("0"));
+        QCOMPARE(Sciences::formatScience(1234.5), QStringLiteral("1,234.5"));
+        QCOMPARE(Sciences::formatScience(-0.25), QStringLiteral("−0.25"));
+        QCOMPARE(Sciences::formatScience(6.6743e-11), QStringLiteral("6.6743 × 10⁻¹¹"));
+        QCOMPARE(Sciences::formatScience(8.987551787e16), QStringLiteral("8.987552 × 10¹⁶"));
+        QCOMPARE(Sciences::plainScience(6.6743e-11), QStringLiteral("6.6743*10^(-11)"));
+        QCOMPARE(Sciences::plainScience(2.5), QStringLiteral("2.5"));
+    }
+
+    void readsFormulas() {
+        const auto mass = [](const QString &formula) {
+            Chemistry::Counts counts;
+            QString error;
+            return Chemistry::parseFormula(formula, &counts, &error) ? Chemistry::molarMass(counts) : -1.0;
+        };
+        QVERIFY(qAbs(mass("H2O") - 18.015) < 1e-3);
+        QVERIFY(qAbs(mass("Ca(OH)2") - 74.092) < 1e-3);
+        QVERIFY(qAbs(mass("CuSO4·5H2O") - 249.68) < 0.01);
+        QVERIFY(qAbs(mass("CuSO4*5H2O") - 249.68) < 0.01);
+        QVERIFY(qAbs(mass("K4[Fe(CN)6]") - 368.35) < 0.01);
+        QVERIFY(qAbs(mass("H₂SO₄") - 98.072) < 1e-3);
+        QVERIFY(qAbs(mass("NaCl(aq)") - 58.44) < 0.01);
+        QCOMPARE(mass("Xx2"), -1.0);
+        QCOMPARE(mass("h2o"), -1.0);
+        QCOMPARE(mass("Ca(OH2"), -1.0);
+
+        Chemistry::Counts counts;
+        QString error;
+        QVERIFY(Chemistry::parseFormula("SO4^2-", &counts, &error));
+        QCOMPARE(counts.value("+"), -2);
+        QVERIFY(Chemistry::parseFormula("Fe+++", &counts, &error));
+        QCOMPARE(counts.value("+"), 3);
+        QCOMPARE(Chemistry::hillFormula({{"O", 1}, {"C", 2}, {"H", 6}}), QStringLiteral("C2H6O"));
+        QCOMPARE(Chemistry::hillFormula({{"S", 1}, {"O", 4}, {"H", 2}}), QStringLiteral("H2O4S"));
+        QCOMPARE(Chemistry::prettyFormula("CuSO4*5H2O"), QStringLiteral("CuSO₄·5H₂O"));
+        QCOMPARE(Chemistry::prettyFormula("SO4^2-"), QStringLiteral("SO₄²⁻"));
+        QCOMPARE(Chemistry::prettyFormula("Na+"), QStringLiteral("Na⁺"));
+    }
+
+    void balancesReactions() {
+        Chemistry chemistry;
+        const auto equation = [&](const QString &text) {
+            const QVariantMap result = chemistry.analyze(text);
+            return result.value("ok").toBool() ? result.value("equation").toString()
+                                               : "error: " + result.value("error").toString();
+        };
+        QCOMPARE(equation("CH4 + O2 = CO2 + H2O"), QStringLiteral("CH₄ + 2O₂ → CO₂ + 2H₂O"));
+        QCOMPARE(equation("Fe + O2 -> Fe2O3"), QStringLiteral("4Fe + 3O₂ → 2Fe₂O₃"));
+        QCOMPARE(equation("2H2 + 5O2 → H2O"), QStringLiteral("2H₂ + O₂ → 2H₂O"));
+        QCOMPARE(equation("KMnO4 + HCl = KCl + MnCl2 + H2O + Cl2"),
+                 QStringLiteral("2KMnO₄ + 16HCl → 2KCl + 2MnCl₂ + 8H₂O + 5Cl₂"));
+        QCOMPARE(equation("Cu + Ag^+ = Cu^2+ + Ag"), QStringLiteral("Cu + 2Ag⁺ → Cu²⁺ + 2Ag"));
+        QCOMPARE(equation("Na+ + Cl- = NaCl"), QStringLiteral("Na⁺ + Cl⁻ → NaCl"));
+        QCOMPARE(equation("C6H12O6 + O2 = CO2 + H2O"), QStringLiteral("C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O"));
+        QVERIFY(equation("H2 = O2").startsWith("error: "));
+        QVERIFY(equation("H2 + O2 = H2O2 + H2O").startsWith("error: "));
+        QVERIFY(equation("H2O = H2O + O2").startsWith("error: "));
+        QVERIFY(equation("H2 + = H2O").startsWith("error: "));
+
+        const QVariantMap compound = chemistry.analyze("H2SO4");
+        QVERIFY(compound.value("ok").toBool());
+        QCOMPARE(compound.value("kind").toString(), QStringLiteral("compound"));
+
+        const QVariantMap amounts = chemistry.amounts("CH4 + O2 = CO2 + H2O", 0, "16,04");
+        QVERIFY(amounts.value("ok").toBool());
+        const QVariantList rows = amounts.value("rows").toList();
+        QCOMPARE(rows.size(), 4);
+        QCOMPARE(rows[1].toMap().value("molesText").toString(), QStringLiteral("1.999626"));
+    }
+
+    // Molecules come out in the shapes chemistry predicts.
+    void shapesMolecules() {
+        Chemistry chemistry;
+        const auto centers = [](const QVariantMap &compound, const QString &color) {
+            QList<QVector3D> list;
+            for (const QVariant &item : compound.value("scene").toList()) {
+                const QVariantMap map = item.toMap();
+                if (map.value("type") == QStringLiteral("sphere") && map.value("color") == color) {
+                    const QVariantList c = map.value("center").toList();
+                    list << QVector3D(c[0].toFloat(), c[1].toFloat(), c[2].toFloat());
+                }
+            }
+            return list;
+        };
+        const auto angle = [](QVector3D centre, QVector3D a, QVector3D b) {
+            const QVector3D u = (a - centre).normalized(), w = (b - centre).normalized();
+            return std::acos(std::clamp(double(QVector3D::dotProduct(u, w)), -1.0, 1.0)) * 180 / M_PI;
+        };
+        const QString hydrogen = "#f2f2f2", oxygen = "#f0403a", carbon = "#8c8c8c";
+
+        const QVariantMap water = chemistry.compound("H2O");
+        QCOMPARE(water.value("structure").toString(), QStringLiteral("known"));
+        QCOMPARE(water.value("name").toString(), QStringLiteral("Water"));
+        const auto waterH = centers(water, hydrogen);
+        QCOMPARE(waterH.size(), 2);
+        const double bent = angle(centers(water, oxygen).first(), waterH[0], waterH[1]);
+        QVERIFY2(bent > 98 && bent < 116, qPrintable(QString::number(bent)));
+
+        const QVariantMap dioxide = chemistry.compound("CO2");
+        const auto o2 = centers(dioxide, oxygen);
+        QVERIFY(angle(centers(dioxide, carbon).first(), o2[0], o2[1]) > 170);
+
+        const QVariantMap methane = chemistry.compound("CH4");
+        const auto hs = centers(methane, hydrogen);
+        QCOMPARE(hs.size(), 4);
+        for (int i = 1; i < 4; ++i) {
+            const double a = angle(centers(methane, carbon).first(), hs[0], hs[i]);
+            QVERIFY2(qAbs(a - 109.47) < 6, qPrintable(QString::number(a)));
+        }
+
+        const QVariantMap benzene = chemistry.compound("C6H6");
+        QCOMPARE(benzene.value("name").toString(), QStringLiteral("Benzene"));
+        QCOMPARE(centers(benzene, hydrogen).size(), 6);
+
+        // Not in the list: a structure is guessed, with every atom drawn.
+        const QVariantMap guessed = chemistry.compound("C3H7Cl");
+        QCOMPARE(guessed.value("structure").toString(), QStringLiteral("approximate"));
+        QCOMPARE(centers(guessed, hydrogen).size(), 7);
+        QCOMPARE(centers(guessed, carbon).size(), 3);
+        QVERIFY(!chemistry.compound("Qq").value("ok").toBool());
     }
 
 private:

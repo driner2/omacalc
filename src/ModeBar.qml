@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 
 // The row of modes along the top, like the mode menu in desktop calculators
-// but always in view. Ctrl+1 to Ctrl+7 switch between them too. When the
+// but always in view. Ctrl+1 to Ctrl+9 and Ctrl+0 switch between them too. When the
 // window is too narrow for every tab, the row folds into one button that
 // names the current mode and opens a menu of all of them.
 Item {
@@ -145,7 +145,7 @@ Item {
                             id: hint
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Ctrl+" + (index + 1)
+                            text: "Ctrl+" + ((index + 1) % 10)
                             color: bar.mixColors(bar.pageColor, bar.inkColor, 0.5)
                             font.family: "iA Writer Mono S"
                             font.pixelSize: bar.fontPixelSize
