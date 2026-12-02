@@ -38,34 +38,20 @@ ApplicationWindow {
     Material.accent: backend.themeAccent
     color: pageColor
 
-    Shortcut {
-        sequences: ["Ctrl+C", "Meta+C"]
-        context: Qt.ApplicationShortcut
-        enabled: win.mode === 0
-        onActivated: backend.copyResult()
-    }
-
-    Shortcut {
-        sequences: ["Ctrl+V", "Meta+V"]
-        context: Qt.ApplicationShortcut
-        enabled: win.mode === 0
-        onActivated: backend.pasteNumber()
-    }
-
-    // Which face is showing: 0 Standard, 1 Scientific, 2 Graphing,
-    // 3 Integral, 4 Solver, 5 Units, 6 Programmer, 7 Geometry, 8 Physics,
-    // 9 Chemistry, 10 Graphs.
+    // Which face is showing: 0 Scientific, 1 Graphing, 2 Integral,
+    // 3 Solver, 4 Units, 5 Programmer, 6 Geometry, 7 Physics, 8 Chemistry,
+    // 9 Graphs.
     property int mode: 0
-    readonly property int modeCount: 11
-    function isWide(face) { return (face >= 2 && face <= 4) || face >= 7; }
-    // Each face's comfortable size, as a multiple of the Standard keypad's:
+    readonly property int modeCount: 10
+    function isWide(face) { return (face >= 1 && face <= 3) || face >= 6; }
+    // Each face's comfortable size, as a multiple of the 400 × 568 design size:
     // the plots want room beside their inputs, and the busier keypads want
     // more height.
     function sizeFactors(face) {
         if (isWide(face)) return { w: 2.4, h: 1.2 };
-        if (face === 1) return { w: 1.1, h: 1.2 };
-        if (face === 5) return { w: 1.05, h: 1.15 };
-        if (face === 6) return { w: 1.1, h: 1.28 };
+        if (face === 0) return { w: 1.1, h: 1.2 };
+        if (face === 4) return { w: 1.05, h: 1.15 };
+        if (face === 5) return { w: 1.1, h: 1.28 };
         return { w: 1, h: 1 };
     }
     readonly property var curveColors: [backend.themeAccent, "#e5737f", "#7fc8a9",
@@ -100,17 +86,9 @@ ApplicationWindow {
         }
         mode = next;
         Qt.callLater(function() {
-            if (mode === 0) face.forceActiveFocus();
-            else if (mode === 1) scientificPage.focusEntry();
-            else if (mode === 2) graphPage.focusEntry();
-            else if (mode === 3) integralPage.focusEntry();
-            else if (mode === 4) solverPage.focusEntry();
-            else if (mode === 5) unitsPage.focusEntry();
-            else if (mode === 6) programmerPage.focusEntry();
-            else if (mode === 7) geometryPage.focusEntry();
-            else if (mode === 8) physicsPage.focusEntry();
-            else if (mode === 9) chemistryPage.focusEntry();
-            else graphsPage.focusEntry();
+            const pages = [scientificPage, graphPage, integralPage, solverPage, unitsPage, programmerPage,
+                           geometryPage, physicsPage, chemistryPage, graphsPage];
+            pages[mode].focusEntry();
         });
     }
 
@@ -219,7 +197,7 @@ ApplicationWindow {
         anchors.leftMargin: 12
         anchors.rightMargin: 8
         current: win.mode
-        labels: [qsTr("Standard"), qsTr("Scientific"), qsTr("Graphing"), qsTr("Integral"),
+        labels: [qsTr("Scientific"), qsTr("Graphing"), qsTr("Integral"),
                  qsTr("Solver"), qsTr("Units"), qsTr("Programmer"), qsTr("Geometry"),
                  qsTr("Physics"), qsTr("Chemistry"), qsTr("Graphs")]
         pageColor: win.pageColor
@@ -233,7 +211,7 @@ ApplicationWindow {
 
     ScientificPage {
         id: scientificPage
-        visible: win.mode === 1
+        visible: win.mode === 0
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -247,7 +225,7 @@ ApplicationWindow {
 
     GraphPage {
         id: graphPage
-        visible: win.mode === 2
+        visible: win.mode === 1
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -262,7 +240,7 @@ ApplicationWindow {
 
     IntegralPage {
         id: integralPage
-        visible: win.mode === 3
+        visible: win.mode === 2
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -276,7 +254,7 @@ ApplicationWindow {
 
     SolverPage {
         id: solverPage
-        visible: win.mode === 4
+        visible: win.mode === 3
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -291,7 +269,7 @@ ApplicationWindow {
 
     UnitsPage {
         id: unitsPage
-        visible: win.mode === 5
+        visible: win.mode === 4
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -305,7 +283,7 @@ ApplicationWindow {
 
     ProgrammerPage {
         id: programmerPage
-        visible: win.mode === 6
+        visible: win.mode === 5
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -321,7 +299,7 @@ ApplicationWindow {
         id: geometryPage
         objectName: "geometryPage"
         field: "geometry"
-        visible: win.mode === 7
+        visible: win.mode === 6
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -337,7 +315,7 @@ ApplicationWindow {
         id: physicsPage
         objectName: "physicsPage"
         field: "physics"
-        visible: win.mode === 8
+        visible: win.mode === 7
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -352,7 +330,7 @@ ApplicationWindow {
     ChemistryPage {
         id: chemistryPage
         objectName: "chemistryPage"
-        visible: win.mode === 9
+        visible: win.mode === 8
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -367,7 +345,7 @@ ApplicationWindow {
     GraphsPage {
         id: graphsPage
         objectName: "graphsPage"
-        visible: win.mode === 10
+        visible: win.mode === 9
         anchors.top: modeBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -385,159 +363,15 @@ ApplicationWindow {
         onActivated: win.close()
     }
 
-    Item {
-        id: face
-        visible: win.mode === 0
-        anchors.top: modeBar.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: win.scaledSize(20)
-        anchors.topMargin: win.scaledSize(12)
-        focus: true
-
-        // The numpad without NumLock sends navigation keys. A calculator has no
-        // use for those, and a compositor can hand a freshly focused window a
-        // keymap that drops NumLock, so read the numpad as digits either way.
-        readonly property var numpadKeys: ({
-            [Qt.Key_Insert]: "0", [Qt.Key_End]: "1", [Qt.Key_Down]: "2",
-            [Qt.Key_PageDown]: "3", [Qt.Key_Left]: "4", [Qt.Key_Clear]: "5",
-            [Qt.Key_Right]: "6", [Qt.Key_Home]: "7", [Qt.Key_Up]: "8",
-            [Qt.Key_PageUp]: "9", [Qt.Key_Delete]: "."
-        })
-
-        Keys.onPressed: function(event) {
-            if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
-                return;
-
-            if ((event.modifiers & Qt.KeypadModifier) && event.key in numpadKeys) {
-                backend.pressKey(numpadKeys[event.key]);
-            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                    || event.text === "=") {
-                backend.pressKey("=");
-            } else if (event.key === Qt.Key_Backspace) {
-                backend.pressKey("backspace");
-            } else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Delete) {
-                backend.pressKey("clear");
-            } else if (event.text === "," || event.text === ".") {
-                backend.pressKey(".");
-            } else if (event.text === "s" || event.text === "S") {
-                backend.pressKey("sign");
-            } else if (event.text === "c" || event.text === "C") {
-                backend.pressKey("clear");
-            } else if (event.text === "x" || event.text === "X") {
-                backend.pressKey("*");
-            } else if (/^[0-9+\-*/%^]$/.test(event.text)) {
-                backend.pressKey(event.text);
-            } else {
-                return;
-            }
-            event.accepted = true;
-        }
-
-        Item {
-            id: displayArea
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: divider.top
-            anchors.leftMargin: win.scaledSize(8)
-            anchors.rightMargin: win.scaledSize(8)
-            anchors.bottomMargin: win.scaledSize(24)
-
-            Text {
-                id: expressionText
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                text: backend.expression
-                color: win.mutedColor
-                elide: Text.ElideLeft
-                font.family: "iA Writer Mono S"
-                font.pixelSize: win.scaledSize(21)
-            }
-
-            Text {
-                anchors.bottom: parent.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                horizontalAlignment: Text.AlignRight
-                verticalAlignment: Text.AlignBottom
-                text: backend.display
-                color: win.inkColor
-                fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: win.scaledSize(22)
-                font.family: "iA Writer Mono S"
-                font.pixelSize: win.scaledSize(76)
-            }
-        }
-
-        Rectangle {
-            id: divider
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: keypad.top
-            anchors.bottomMargin: win.scaledSize(22)
-            height: 1
-            color: win.mixColors(win.pageColor, win.inkColor, 0.16)
-        }
-
-        GridLayout {
-            id: keypad
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: Math.round(parent.height * 0.68)
-            columns: 4
-            rowSpacing: win.scaledSize(12)
-            columnSpacing: win.scaledSize(12)
-
-            Repeater {
-                model: [
-                    { label: "AC", key: "clear", kind: "number" },
-                    { label: "±", key: "sign", kind: "number" },
-                    { label: "%", key: "%", kind: "number" },
-                    { label: "÷", key: "÷", kind: "operator" },
-                    { label: "7", key: "7", kind: "number" },
-                    { label: "8", key: "8", kind: "number" },
-                    { label: "9", key: "9", kind: "number" },
-                    { label: "×", key: "×", kind: "operator" },
-                    { label: "4", key: "4", kind: "number" },
-                    { label: "5", key: "5", kind: "number" },
-                    { label: "6", key: "6", kind: "number" },
-                    { label: "−", key: "-", kind: "operator" },
-                    { label: "1", key: "1", kind: "number" },
-                    { label: "2", key: "2", kind: "number" },
-                    { label: "3", key: "3", kind: "number" },
-                    { label: "+", key: "+", kind: "operator" },
-                    { label: "0", key: "0", kind: "number" },
-                    { label: ".", key: ".", kind: "number" },
-                    { label: "", key: "backspace", kind: "number", icon: "backspace" },
-                    { label: "=", key: "=", kind: "equals" }
-                ]
-
-                CalcButton {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    label: modelData.label
-                    keyValue: modelData.key
-                    kind: modelData.kind
-                    iconName: modelData.icon === undefined ? "" : modelData.icon
-                    pageColor: win.pageColor
-                    inkColor: win.inkColor
-                    onActivated: backend.pressKey(keyValue)
-                }
-            }
-        }
-    }
-
     Component.onCompleted: {
         // Chosen once. Hyprland reports a normal float as maximized, so a
         // saved rectangle was the tiled size and the next launch filled the
         // screen. Position stays with the compositor.
-        var size = backend.defaultWindowSize();
-        width = size.width;
-        height = size.height;
+        // The first face, Scientific, is a little larger than the design size.
+        const size = backend.defaultWindowSize();
+        const factors = sizeFactors(mode);
+        width = Math.round(size.width * factors.w);
+        height = Math.round(size.height * factors.h);
         visible = true;
     }
 }

@@ -9,41 +9,12 @@ A dead-simple calculator built with Qt Quick and C++ that automatically follows 
 
 Install via the Omarchy Package Repository via the `omacalc` package.
 
-## Usage
-
-The keypad covers the basics: the four arithmetic operators with the usual
-precedence (`×` and `÷` before `+` and `−`), decimals, percent, sign toggle,
-and backspace. The expression builds up above the display and stays visible
-with the result after `=`, so `42 × 3 + 7` reads back exactly as it was entered.
-From the keyboard, `^` raises to a power ahead of everything else, so
-`2 × 3 ^ 2` gives `18`.
-
-Numbers are grouped with thousands separators as you type, in the display and
-the expression line alike, so `1234567.89` reads as `1,234,567.89`. The
-fraction is left ungrouped.
-
-Percent follows the familiar calculator convention: with a pending `+` or `−`
-it takes that percentage of the running total (`200 + 10 % =` gives `220`),
-while with `×`, `÷`, or `^` — or on its own — it simply divides by 100.
-
-Everything works from the keyboard too:
-
-- `0-9`, `.`, `+`, `-`, `*` or `x`, `/`, `^`, and `%` enter digits and operators.
-  The numpad enters digits whether or not NumLock is on.
-- `Enter` or `=` calculates.
-- `Backspace` deletes the last digit.
-- `C` or `Escape` clears.
-- `S` toggles the sign.
-- `Ctrl+C` or `Super+C` copies the result, without separators.
-- `Ctrl+V` or `Super+V` pastes a number, with or without separators.
-
 ## Modes
 
 The tabs along the top switch modes, as do `Ctrl+1` to `Ctrl+9`, `Ctrl+0`
-(Chemistry) and `Ctrl+Tab`. When the window is too narrow for every tab, they fold into
+(Graphs) and `Ctrl+Tab`. When the window is too narrow for every tab, they fold into
 one menu button. The window widens for the plotting and 3D modes.
 
-- **Standard** — the keypad calculator described above.
 - **Scientific** — type or tap a whole expression and see its value as you
   type: `2sin(30) + √16`, `5!`, `log(8, 2)`, `root(27, 3)`. `DEG`/`RAD`
   switches the angle unit. `Enter` keeps the line in the history and stores
